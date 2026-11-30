@@ -63,6 +63,8 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
+    // spider jar 里的解析器/加固壳会直接引用 Gson（宿主得提供，跟 TVBox/FongMi 保持一致）
+    implementation(libs.gson)
 
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)

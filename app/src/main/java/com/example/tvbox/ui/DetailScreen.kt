@@ -91,14 +91,14 @@ data class SiteHit(
 )
 
 /**
- * 详情页（阶段 3 重构版）。
+ * 详情页。
  *
- * 版式自上而下：
- *   1. 片名（未加载完显示骨架占位，绝不显示 vodId 这类路径）
- *   2. 内嵌预览播放器（宽高各占屏幕 2/5，静音循环，选中后 OK 进全屏）
- *   3. 线路 tag（默认第一条）
- *   4. 类型 tag：剧集→每一集；电影→线路/语言（国语、粤语…）
- *   5. 底部悬浮：其它 spider 的同名资源，点一下就地切换
+ * 版式（自上而下）：
+ *   1. 左：16:9 内嵌预览播放器（静音循环，OK 进全屏）
+ *      右：片名 · 年份，下面简介（高度不超过预览框，超出显示「更多」，点开弹窗）
+ *   2. 线路小 tag，默认第一条
+ *   3. 类型 tag（剧集=集数，电影=语言/版本）—— 只有这一块可以滚动
+ *   4. 底部悬浮条：其它站点同名资源
  */
 @Composable
 fun DetailScreen(
@@ -121,6 +121,7 @@ fun DetailScreen(
     var episodeIndex by remember(detail?.id) { mutableIntStateOf(0) }
     var previewUrl by remember(detail?.id) { mutableStateOf<String?>(null) }
     var previewError by remember(detail?.id) { mutableStateOf<String?>(null) }
+    var showSynopsis by remember { mutableStateOf(false) }
 
     val line = flags.getOrNull(lineIndex)
     val episodes = line?.episodes.orEmpty()
@@ -156,12 +157,13 @@ fun DetailScreen(
     }
 
     val config = LocalConfiguration.current
-    val previewWidth = config.screenWidthDp.dp * 0.4f
+    // 16:9 预览框，高度取屏幕 2/5
     val previewHeight = config.screenHeightDp.dp * 0.4f
+    val previewWidth = previewHeight * 16f / 9f
 
-    val metaText = listOf(detail?.year.orEmpty(), detail?.area.orEmpty(), detail?.typeName.orEmpty())
-        .filter { it.isNotBlank() }
-        .joinToString(" · ")
+    val synopsis = plainText(detail?.content.orEmpty())
+    // 简介最多占到预览框的高度（标题行约 34dp）
+    val synopsisLines = ((previewHeight - 46.dp).value / 19f).toInt().coerceIn(2, 8)
 
     TvFocusScrolling {
         Box(
@@ -173,71 +175,95 @@ fun DetailScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
                     .padding(
                         start = TvBoxDimens.ScreenPadding,
                         end = TvBoxDimens.ScreenPadding,
                         top = 14.dp,
-                        bottom = 96.dp,
+                        bottom = 14.dp,
                     ),
             ) {
-                // 1. 片名：加载中只有占位块，加载完才出字
-                if (detail == null) {
-                    SkeletonBlock(width = 240.dp, height = 30.dp)
-                } else {
-                    Text(
-                        text = detail.name,
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TvBoxColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (metaText.isNotBlank()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(text = metaText, fontSize = 14.sp, color = TvBoxColors.TextMuted, maxLines = 1)
-                }
+                // 1. 预览 + 右侧标题/简介
+                Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    if (detail == null) {
+                        SkeletonBlock(width = previewWidth, height = previewHeight, radius = 12.dp)
+                    } else {
+                        PreviewBox(
+                            width = previewWidth,
+                            height = previewHeight,
+                            url = previewUrl,
+                            poster = detail.pic,
+                            error = previewError,
+                            requester = previewRequester,
+                            onOpen = {
+                                val targetLine = line
+                                val targetEpisode = episode
+                                if (targetLine != null && targetEpisode != null) onPlay(targetLine, targetEpisode)
+                            },
+                            onMoveDown = {
+                                if (flags.isNotEmpty()) {
+                                    scope.launch { requestFocusWhenReady(lineRequester(lineIndex.coerceAtLeast(0))) }
+                                }
+                            },
+                        )
+                    }
 
-                Spacer(Modifier.height(12.dp))
-
-                // 2. 预览播放器：2/5 宽 × 2/5 高
-                if (detail == null) {
-                    SkeletonBlock(width = previewWidth, height = previewHeight, radius = 12.dp)
-                } else {
-                    PreviewBox(
-                        width = previewWidth,
-                        height = previewHeight,
-                        url = previewUrl,
-                        poster = detail.pic,
-                        error = previewError,
-                        requester = previewRequester,
-                        onOpen = {
-                            val targetLine = line
-                            val targetEpisode = episode
-                            if (targetLine != null && targetEpisode != null) onPlay(targetLine, targetEpisode)
-                        },
-                        onMoveDown = {
-                            if (flags.isNotEmpty()) {
-                                scope.launch { requestFocusWhenReady(lineRequester(lineIndex.coerceAtLeast(0))) }
+                    Column(modifier = Modifier.height(previewHeight)) {
+                        if (detail == null) {
+                            SkeletonBlock(width = 220.dp, height = 26.dp)
+                        } else {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = detail.name,
+                                    fontSize = 24.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TvBoxColors.TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                if (detail.year.isNotBlank()) {
+                                    Text(
+                                        text = "·",
+                                        fontSize = 16.sp,
+                                        color = TvBoxColors.TextMuted,
+                                        modifier = Modifier.padding(horizontal = 8.dp),
+                                    )
+                                    Text(
+                                        text = detail.year,
+                                        fontSize = 16.sp,
+                                        color = TvBoxColors.TextMuted,
+                                    )
+                                }
                             }
-                        },
-                    )
+                            Spacer(Modifier.height(8.dp))
+                            SynopsisBlock(
+                                text = synopsis.ifBlank { "暂无简介" },
+                                maxLines = synopsisLines,
+                                onClick = { showSynopsis = true },
+                            )
+                        }
+                    }
                 }
 
                 if (status is LoadStatus.Error) {
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(10.dp))
                     Text(
                         text = status.message,
                         fontSize = 14.sp,
                         color = TvBoxColors.Error,
-                        maxLines = 3,
+                        maxLines = 2,
                     )
-                    Spacer(Modifier.height(8.dp))
-                    TvChip(text = "重试", selected = false, requester = remember { FocusRequester() }, small = true, onClick = onRetry)
+                    Spacer(Modifier.height(6.dp))
+                    TvChip(
+                        text = "重试",
+                        selected = false,
+                        requester = remember { FocusRequester() },
+                        small = true,
+                        onClick = onRetry,
+                    )
                 }
 
-                // 3. 线路
+                // 2. 线路
                 if (flags.isNotEmpty()) {
                     Spacer(Modifier.height(16.dp))
                     DetailLabel("线路")
@@ -264,68 +290,86 @@ fun DetailScreen(
                     }
                 }
 
-                // 4. 类型：剧集挂集数 tag，电影挂线路/语言 tag
+                // 3. 类型 tag：只有这块滚动
                 if (episodes.isNotEmpty()) {
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(14.dp))
+                    val isSeries = episodes.size > 1
                     val typeName = detail?.typeName?.takeIf { it.isNotBlank() }.orEmpty()
                     val label = when {
-                        episodes.size > 1 -> if (typeName.isBlank()) "剧集" else typeName
+                        isSeries -> if (typeName.isBlank()) "剧集" else typeName
                         typeName.isBlank() -> "版本"
                         else -> typeName
                     }
-                    val isSeries = episodes.size > 1
-                    DetailLabel(
-                        if (isSeries) label + " · 共 " + episodes.size + " 集" else label,
-                    )
+                    DetailLabel(if (isSeries) label + " · 共 " + episodes.size + " 集" else label)
                     Spacer(Modifier.height(8.dp))
-                    // 剧集：一集一个 tag（点了直接播这一集）；电影：把线路当语言/版本 tag
                     val tagLabels = when {
                         isSeries -> episodes.map { it.name }
                         flags.size > 1 -> flags.map { it.name }
                         else -> listOf(episodes.firstOrNull()?.name ?: "正片")
                     }
                     val selectedTag = if (isSeries || flags.size <= 1) episodeIndex else lineIndex
-                    TypeTags(
-                        labels = tagLabels,
-                        selectedIndex = selectedTag,
-                        requesterFor = { index -> episodeRequester(index) },
-                        onPick = { index ->
-                            if (isSeries) {
-                                episodeIndex = index
-                                val targetLine = flags.getOrNull(lineIndex)
-                                val targetEpisode = episodes.getOrNull(index)
-                                if (targetLine != null && targetEpisode != null) onPlay(targetLine, targetEpisode)
-                            } else if (flags.size > 1) {
-                                lineIndex = index
-                                episodeIndex = 0
-                            }
-                        },
-                    )
-                }
-
-                // 简介放最后，两行封顶
-                val content = detail?.content?.replace(Regex("<[^>]+>"), " ")?.trim().orEmpty()
-                if (content.isNotBlank()) {
-                    Spacer(Modifier.height(16.dp))
-                    Text(
-                        text = content,
-                        fontSize = 13.sp,
-                        color = TvBoxColors.TextSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        TypeTags(
+                            labels = tagLabels,
+                            selectedIndex = selectedTag,
+                            requesterFor = { index -> episodeRequester(index) },
+                            onPick = { index ->
+                                if (isSeries) {
+                                    episodeIndex = index
+                                    val targetLine = flags.getOrNull(lineIndex)
+                                    val targetEpisode = episodes.getOrNull(index)
+                                    if (targetLine != null && targetEpisode != null) onPlay(targetLine, targetEpisode)
+                                } else if (flags.size > 1) {
+                                    lineIndex = index
+                                    episodeIndex = 0
+                                }
+                            },
+                        )
+                    }
+                } else {
+                    Spacer(Modifier.weight(1f))
                 }
             }
 
-            // 5. 底部悬浮：其它 spider 的同名资源
+            // 4. 底部悬浮：其它站点的同名资源
             OtherSpidersBar(
                 hits = siteHits,
                 requesterFor = { key -> hitRequester(key) },
                 onPick = onSwitchSite,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
+
+            if (showSynopsis) {
+                SynopsisOverlay(
+                    title = detail?.name.orEmpty().ifBlank { title },
+                    content = synopsis.ifBlank { "暂无简介" },
+                    onDismiss = { showSynopsis = false },
+                )
+            }
         }
     }
+}
+
+/** 简介是 HTML 片段：去标签、解实体、压空白，否则会看到一堆 &nbsp;。 */
+private fun plainText(raw: String): String {
+    if (raw.isBlank()) return ""
+    return raw
+        .replace(Regex("<(?s)[^>]*>"), " ")
+        .replace("&nbsp;", " ")
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&ldquo;", "\u201C")
+        .replace("&rdquo;", "\u201D")
+        .replace(Regex("\\s+"), " ")
+        .trim()
 }
 
 @Composable
@@ -337,6 +381,58 @@ private fun DetailLabel(text: String) {
         color = TvBoxColors.TextSecondary,
         maxLines = 1,
     )
+}
+
+/**
+ * 简介块：高度受预览框约束，放不下就在结尾「更多」，点一下弹完整简介。
+ */
+@Composable
+private fun SynopsisBlock(
+    text: String,
+    maxLines: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var overflow by remember(text) { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .focusable(interactionSource = interactionSource)
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown &&
+                    (event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.NumPadEnter)
+                ) {
+                    onClick()
+                    true
+                } else {
+                    false
+                }
+            }
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
+    ) {
+        Text(
+            text = text,
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
+            color = if (focused) TvBoxColors.TextPrimary else TvBoxColors.TextSecondary,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { overflow = it.hasVisualOverflow },
+        )
+        if (overflow) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .background(TvBoxColors.Background)
+                    .padding(start = 10.dp),
+            ) {
+                Text(text = "更多", fontSize = 13.sp, color = TvBoxColors.Accent)
+            }
+        }
+    }
 }
 
 /** 类型 tag 区：一行行排开的小 tag，点了按上层给的语义处理。 */
@@ -351,7 +447,7 @@ private fun TypeTags(
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
-        maxItemsInEachRow = 8,
+        maxItemsInEachRow = 10,
     ) {
         labels.forEachIndexed { index, label ->
             TvChip(
@@ -425,24 +521,23 @@ private fun PreviewBox(
             )
         }
 
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xC0000000))))
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-        ) {
-            Text(
-                text = when {
-                    error != null -> "预览失败：" + error.take(48)
-                    url == null -> "解析中…"
-                    else -> "OK 全屏播放"
-                },
-                fontSize = 12.sp,
-                color = if (error != null) TvBoxColors.Error else TvBoxColors.TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        // 正常播放时什么都不画；只有失败才提示一句，避免遮住画面
+        if (error != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xC0000000))))
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    text = "预览失败：" + error.take(48),
+                    fontSize = 12.sp,
+                    color = TvBoxColors.Error,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -488,7 +583,7 @@ private fun InlinePlayer(
     PlayerSurface(player = player, modifier = modifier)
 }
 
-/** 底部悬浮条：其它 spider 里有这部片就能一键切过去。 */
+/** 底部悬浮条：其它站点里有这部片就能一键切过去（不加标题，省空间）。 */
 @Composable
 private fun OtherSpidersBar(
     hits: List<SiteHit>,
@@ -496,7 +591,6 @@ private fun OtherSpidersBar(
     onPick: (SiteHit) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // 只在真的找到其它站点时才浮出来：查找中不要盖住剧情/集数
     if (hits.isEmpty()) return
 
     Box(modifier = modifier.fillMaxWidth().padding(horizontal = TvBoxDimens.ScreenPadding, vertical = 10.dp)) {
@@ -504,11 +598,9 @@ private fun OtherSpidersBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(TvBoxColors.BackgroundElevated.copy(alpha = 0.96f), RoundedCornerShape(12.dp))
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(text = "其它站点", fontSize = 13.sp, color = TvBoxColors.TextMuted)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 itemsIndexed(items = hits, key = { _, hit -> hit.siteKey }) { _, hit ->
                     TvChip(

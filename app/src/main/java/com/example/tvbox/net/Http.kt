@@ -55,8 +55,8 @@ object Http {
             .build()
     }
 
-    fun get(url: String, headers: Map<String, String>? = null): String =
-        execute(url, headers, "GET", null, null)
+    fun get(url: String, headers: Map<String, String>? = null, userAgent: String? = null): String =
+        execute(url, headers, "GET", null, null, userAgent)
 
     fun getBytes(url: String, headers: Map<String, String>? = null): ByteArray {
         val request = baseRequest(url, headers, "GET", null).build()
@@ -74,8 +74,9 @@ object Http {
         method: String,
         body: String?,
         mediaType: okhttp3.MediaType?,
+        userAgent: String? = null,
     ): String {
-        val request = baseRequest(url, headers, method, body, mediaType).build()
+        val request = baseRequest(url, headers, method, body, mediaType, userAgent).build()
         return call(url, request) { it.string() }
     }
 
@@ -85,10 +86,11 @@ object Http {
         method: String,
         body: String?,
         mediaType: okhttp3.MediaType? = null,
+        userAgent: String? = null,
     ): Request.Builder {
         val builder = Request.Builder()
             .url(url)
-            .header("User-Agent", USER_AGENT)
+            .header("User-Agent", userAgent ?: USER_AGENT)
             .header("Accept", "application/json, text/plain, */*")
         headers?.forEach { (key, value) -> builder.header(key, value) }
         if (method == "POST") {

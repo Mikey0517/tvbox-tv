@@ -209,6 +209,11 @@ object SpiderRuntime {
     /** 取得（并初始化）某个站点对应的 spider 实例。 */
     fun instance(context: Context, config: TvBoxConfig, site: TvBoxSite): Any {
         ensureLoaded(context, config)
+        // 必须先把缓存命中放在 Init.init 之前：加固包的 Init.init / BaseSpiderGuard 构造里会
+        // 弹「本接口免费分享！切勿上当！」的 Toast，每次调用都重跑一遍 Init 就等于每次弹一次。
+        val key = site.key + "|" + site.api
+        instances[key]?.let { return it }
+
         // Init 里存的是 Application（加固包会把 context 转成 Application 用），
         // 传 Service/Activity 会被它的类型转换弄丢，静态字段仍是 null，后面就 NPE。
         val app = context.applicationContext ?: context
@@ -224,8 +229,6 @@ object SpiderRuntime {
         if (initResult.isFailure) {
             android.util.Log.e("TvBoxSpider", "Init.init failed: " + describe(initResult.exceptionOrNull()!!))
         }
-        val key = site.key + "|" + site.api
-        instances[key]?.let { return it }
 
         val clazz = classFor(site.api)
         val instance = try {

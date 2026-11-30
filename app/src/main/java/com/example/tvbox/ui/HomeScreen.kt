@@ -208,8 +208,18 @@ fun HomeScreen(
                     }
                     return@LazyColumn
                 }
-                if (loading || items.isEmpty()) {
+                if (loading) {
                     item("skeleton") { SkeletonGrid() }
+                    return@LazyColumn
+                }
+                if (items.isEmpty()) {
+                    // 有的站点（豆瓣推荐这类）首页本来就没有推荐内容，只有分类
+                    item("empty") {
+                        TvStateMessage(
+                            if (isHome) "这个站点首页没有推荐内容，点上面的分类看看" else "这个分类没有内容",
+                            Modifier.padding(top = 40.dp),
+                        )
+                    }
                     return@LazyColumn
                 }
                 if (isHome) {

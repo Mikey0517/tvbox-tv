@@ -73,7 +73,9 @@ object TvBoxConfigParser {
                     api = obj.optString("api"),
                     groups = groups,
                     jar = obj.optString("jar"),
-                    ext = obj.optString("ext"),
+                    // ext 在不同配置里可能是字符串，也可能是 JSON 对象/数组（如 {"Cloud-drive":"tvfan"}），
+                    // spider 的 init(context, ext) 一律按字符串收，所以对象要序列化回去
+                    ext = jsonishString(obj.opt("ext")),
                     playerType = obj.optString("playerType"),
                     searchable = obj.optInt("searchable", 0) == 1,
                     quickSearch = obj.optInt("quickSearch", 1) == 1,
@@ -83,6 +85,13 @@ object TvBoxConfigParser {
             )
         }
         return result
+    }
+
+    /** 把任意 JSON 值的 ext 变成 spider 需要的字符串形式。 */
+    private fun jsonishString(value: Any?): String = when (value) {
+        null, JSONObject.NULL -> ""
+        is String -> value
+        else -> value.toString()
     }
 
     private fun parseLives(array: JSONArray): List<TvBoxLive> {

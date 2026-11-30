@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -261,6 +263,69 @@ fun SearchOverlay(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+/** 完整简介弹窗：和站点选择弹窗同一套外观（窄、圆角、点遮罩关闭）。 */
+@Composable
+fun SynopsisOverlay(
+    title: String,
+    content: String,
+    onDismiss: () -> Unit,
+) {
+    BackHandler { onDismiss() }
+
+    val requester = remember { FocusRequester() }
+    val scrimSource = remember { MutableInteractionSource() }
+    val innerSource = remember { MutableInteractionSource() }
+
+    LaunchedEffect(Unit) { requestFocusWhenReady(requester) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xE6000000))
+            .clickable(interactionSource = scrimSource, indication = null, onClick = onDismiss),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier
+                .width(380.dp)
+                .fillMaxHeight(0.8f)
+                .background(TvBoxColors.Surface, RoundedCornerShape(14.dp))
+                .focusRequester(requester)
+                .focusable()
+                .onPreviewKeyEvent { event ->
+                    val confirm = event.type == KeyEventType.KeyDown &&
+                        (event.key == Key.DirectionCenter || event.key == Key.Enter ||
+                            event.key == Key.NumPadEnter || event.key == Key.Back)
+                    if (confirm) {
+                        onDismiss()
+                        true
+                    } else {
+                        false
+                    }
+                }
+                // 吃掉弹窗内部的点击，避免点文字时把弹窗关掉
+                .clickable(interactionSource = innerSource, indication = null) {}
+                .padding(20.dp),
+        ) {
+            Text(
+                text = title,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = TvBoxColors.TextPrimary,
+                maxLines = 1,
+            )
+            Spacer(Modifier.height(10.dp))
+            Box(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                Text(
+                    text = content,
+                    fontSize = 14.sp,
+                    lineHeight = 21.sp,
+                    color = TvBoxColors.TextSecondary,
+                )
             }
         }
     }

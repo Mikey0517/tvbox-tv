@@ -109,6 +109,17 @@ fun TvBoxApp() {
 
     fun siteOf(key: String): TvBoxSite? = config?.sites?.firstOrNull { it.key == key }
 
+    fun looksLikeJson(text: String): Boolean {
+        val head = text.trimStart().firstOrNull() ?: return false
+        return head == '{' || head == '['
+    }
+
+    fun toast(text: String) {
+        runCatching {
+            android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
     // spider 解析一集要 6~10 秒（:spider 进程串行处理），进出详情页必须复用结果
     val playUrlCache = remember { mutableMapOf<String, String>() }
     val hitsCache = remember { mutableMapOf<String, List<SiteHit>>() }
@@ -140,7 +151,17 @@ fun TvBoxApp() {
             return
         }
         configStatus = LoadStatus.Loading
-        runCatching { withContext(Dispatchers.IO) { TvBoxConfigParser.parse(Http.get(url)) } }
+        runCatching {
+            withContext(Dispatchers.IO) {
+                // 有的源按 UA 分流：浏览器 UA 拿到的是一张网页，okhttp UA 才给配置 JSON
+                // （例：https://tv.菜妮丝.top）。先按默认 UA 取，不是 JSON 就换 okhttp UA 重取一次。
+                var text = Http.get(url)
+                if (!looksLikeJson(text)) {
+                    text = Http.get(url, userAgent = "okhttp/4.12.0")
+                }
+                TvBoxConfigParser.parse(text)
+            }
+        }
             .onSuccess {
                 config = it
                 configStatus = LoadStatus.Success
@@ -538,6 +559,8 @@ fun TvBoxApp() {
                 currentKey = currentSpider?.key.orEmpty(),
                 onPick = { site ->
                     showSpiderPicker = false
+                    // 只有切换 spider 时才给一句提示（加固包自己的 Toast 已被包名沙盒挡掉）
+                    toast("已切换到「" + site.name + "」")
                     openHome(site)
                 },
                 onDismiss = { showSpiderPicker = false },
