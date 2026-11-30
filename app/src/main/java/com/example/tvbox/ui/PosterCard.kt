@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -70,6 +71,7 @@ fun PosterCard(
                 }
             }
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+            .clip(RoundedCornerShape(12.dp))
             .aspectRatio(2f / 3f)
             .background(
                 Brush.verticalGradient(

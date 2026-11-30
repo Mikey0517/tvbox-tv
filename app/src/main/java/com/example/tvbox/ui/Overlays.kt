@@ -111,7 +111,14 @@ fun SpiderPickerOverlay(
     LaunchedEffect(currentKey) { requestFocusWhenReady(currentRequester) }
 
     Box(
-        modifier = Modifier.fillMaxSize().background(Color(0xE6000000)),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xE6000000))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         LazyColumn(
@@ -150,7 +157,14 @@ fun LivePickerOverlay(
     LaunchedEffect(Unit) { requestFocusWhenReady(firstRequester) }
 
     Box(
-        modifier = Modifier.fillMaxSize().background(Color(0xE6000000)),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xE6000000))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         LazyColumn(
@@ -192,7 +206,14 @@ fun SearchOverlay(
     LaunchedEffect(Unit) { requestFocusWhenReady(fieldRequester) }
 
     Box(
-        modifier = Modifier.fillMaxSize().background(Color(0xE6000000)),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xE6000000))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Column(

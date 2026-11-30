@@ -6,6 +6,14 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -151,9 +159,9 @@ fun HomeScreen(
                     modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    TvChip(text = "直播", selected = false, requester = liveRequester, onClick = onOpenLive)
-                    TvChip(text = "搜索", selected = false, requester = searchRequester, onClick = onSearch)
-                    TvChip(text = "设置", selected = false, requester = settingsRequester, onClick = onOpenSettings)
+                    TvChip(text = "直播", selected = false, requester = liveRequester, onClick = onOpenLive, radius = 10.dp)
+                    TvChip(text = "搜索", selected = false, requester = searchRequester, onClick = onSearch, radius = 10.dp)
+                    TvChip(text = "设置", selected = false, requester = settingsRequester, onClick = onOpenSettings, radius = 10.dp)
                 }
             }
 
@@ -163,6 +171,10 @@ fun HomeScreen(
                 contentPadding = PaddingValues(bottom = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                if (items.isEmpty()) {
+                    item("skeleton") { SkeletonGrid() }
+                    return@LazyColumn
+                }
                 if (isHome) {
                     // 最近观看：横滑
                     if (recent.isNotEmpty()) {
@@ -228,14 +240,44 @@ private fun PosterRow(
     }
 }
 
+/** 占位骨架：加载时按同样的 6 列网格呼吸，避免大片空白。 */
+@Composable
+private fun SkeletonGrid() {
+    val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "skeleton")
+    val alpha by transition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 0.55f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(900),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+        ),
+        label = "skeleton-alpha",
+    )
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        repeat(2) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                repeat(6) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .aspectRatio(2f / 3f)
+                            .background(TvBoxColors.Surface.copy(alpha = alpha), RoundedCornerShape(12.dp)),
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun SectionLabel(text: String) {
     Text(
         text = text,
-        fontSize = 13.sp,
-        fontWeight = FontWeight.Medium,
-        color = TvBoxColors.TextMuted,
-        modifier = Modifier.padding(bottom = 6.dp),
+        fontSize = 16.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = TvBoxColors.TextSecondary,
+        modifier = Modifier.padding(bottom = 8.dp),
     )
 }
 

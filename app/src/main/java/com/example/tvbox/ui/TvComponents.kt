@@ -57,6 +57,7 @@ fun TvChip(
     onMoveDown: (() -> Unit)? = null,
     onFocused: () -> Unit = {},
     small: Boolean = false,
+    radius: androidx.compose.ui.unit.Dp = TvBoxDimens.ChipRadius,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
@@ -99,7 +100,7 @@ fun TvChip(
                     selected -> TvBoxColors.SurfaceSelected
                     else -> TvBoxColors.Surface
                 },
-                shape = RoundedCornerShape(if (small) 8.dp else TvBoxDimens.ChipRadius),
+                shape = RoundedCornerShape(if (small) 8.dp else radius),
             )
             .padding(
                 horizontal = if (small) 14.dp else 22.dp,
