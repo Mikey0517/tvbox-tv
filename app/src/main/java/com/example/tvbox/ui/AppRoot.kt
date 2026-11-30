@@ -30,6 +30,7 @@ import com.example.tvbox.data.WatchRecord
 import com.example.tvbox.net.ApkInstaller
 import com.example.tvbox.net.Http
 import com.example.tvbox.net.UpdateChecker
+import com.example.tvbox.net.splitUrlHeaders
 import com.example.tvbox.net.UpdateInfo
 import com.example.tvbox.source.LiveLoader
 import com.example.tvbox.source.SourceLoader
@@ -100,10 +101,37 @@ fun TvBoxApp() {
     var siteStatus by remember { mutableStateOf<LoadStatus>(LoadStatus.Idle) }
     var detail by remember { mutableStateOf<VodDetail?>(null) }
     var detailStatus by remember { mutableStateOf<LoadStatus>(LoadStatus.Idle) }
+    // 详情页底部「其它站点」：跨 spider 搜同名资源
+    var siteHits by remember { mutableStateOf<List<SiteHit>>(emptyList()) }
+    var hitsLoading by remember { mutableStateOf(false) }
     var livePlaylist by remember { mutableStateOf<LivePlaylist?>(null) }
     var liveStatus by remember { mutableStateOf<LoadStatus>(LoadStatus.Idle) }
 
     fun siteOf(key: String): TvBoxSite? = config?.sites?.firstOrNull { it.key == key }
+
+    // spider 解析一集要 6~10 秒（:spider 进程串行处理），进出详情页必须复用结果
+    val playUrlCache = remember { mutableMapOf<String, String>() }
+    val hitsCache = remember { mutableMapOf<String, List<SiteHit>>() }
+
+    suspend fun playUrlFor(site: TvBoxSite, flag: VodFlag, episode: VodEpisode): String {
+        val cfg = config ?: throw IllegalStateException("配置还没加载好")
+        val key = site.key + "|" + flag.name + "|" + episode.url
+        playUrlCache[key]?.let { return it }
+        val resolved = withContext(Dispatchers.IO) { SourceLoader.playUrl(context, cfg, site, flag, episode) }
+        if (playUrlCache.size > 60) playUrlCache.clear()
+        playUrlCache[key] = resolved
+        return resolved
+    }
+
+    /** 片名归一化后比：去掉空白/标点/「第N季」这类尾巴，跨站匹配才靠谱。 */
+    fun sameName(a: String, b: String): Boolean {
+        fun norm(raw: String): String =
+            raw.replace(Regex("[\\s·・:：\\[\\]【】()（）!！?？,，.。'\"\u2018\u2019\u201c\u201d-]"), "").lowercase()
+        val left = norm(a)
+        val right = norm(b)
+        if (left.isBlank() || right.isBlank()) return false
+        return left == right || left.contains(right) || right.contains(left)
+    }
 
     suspend fun loadConfig(url: String) {
         if (url.isBlank()) {
@@ -182,10 +210,7 @@ fun TvBoxApp() {
 
     fun play(site: TvBoxSite, flag: VodFlag, episode: VodEpisode, title: String) {
         scope.launch {
-            val current = config ?: return@launch
-            runCatching {
-                withContext(Dispatchers.IO) { SourceLoader.playUrl(context, current, site, flag, episode) }
-            }.onSuccess { url ->
+            runCatching { playUrlFor(site, flag, episode) }.onSuccess { url ->
                 runCatching {
                     watchStore.record(
                         WatchRecord(
@@ -199,11 +224,14 @@ fun TvBoxApp() {
                     )
                 }
                 recent = watchStore.recent()
+                // url 可能是 `地址@Referer=https://...@User-Agent=...`，头要单独交给播放器
+                val parsed = splitUrlHeaders(url)
                 screen = Screen.Player(
                     siteKey = site.key,
                     vodId = detail?.id.orEmpty(),
                     title = title + " · " + flag.name + " · " + episode.name,
-                    url = url,
+                    url = parsed.url,
+                    headers = parsed.headers,
                 )
             }.onFailure { e ->
                 screen = Screen.Detail(site.key, detail?.id.orEmpty(), detail?.name.orEmpty())
@@ -396,12 +424,66 @@ fun TvBoxApp() {
 
             is Screen.Detail -> {
                 val site = siteOf(current.siteKey) ?: currentSpider
+                // 加载完用真实片名；没加载完不要再把 vodId 当标题显示
+                val vodTitle = detail?.name?.takeIf { it.isNotBlank() } ?: current.vodName
+
+                // 后台到其它站点找同名片，找到就挂到底部悬浮条；最多 6 个站点 / 5 条结果
+                LaunchedEffect(current.siteKey, current.vodId, vodTitle) {
+                    val cacheKey = current.siteKey + "|" + current.vodId
+                    hitsCache[cacheKey]?.let {
+                        siteHits = it
+                        return@LaunchedEffect
+                    }
+                    siteHits = emptyList()
+                    hitsLoading = false
+                    val cfg = config ?: return@LaunchedEffect
+                    if (vodTitle.isBlank()) return@LaunchedEffect
+                    // 先等预览地址解析完，别跟它抢 :spider 进程（SpiderService 是串行的）
+                    kotlinx.coroutines.delay(3_000)
+                    // CMS 站点（type 1）搜索又快又准，先试 6 个；spider 站点（type 3）搜索大多返回空
+                    // 而且一个就要 6~10 秒，只额外试 2 个。每个请求都设超时，绝不拖住详情页。
+                    val cms = cfg.sites.filter { it.key != current.siteKey && it.type == 1 }.take(6)
+                    val spiders = cfg.sites.filter { it.key != current.siteKey && it.type == 3 }.take(2)
+                    val candidates = cms + spiders
+                    if (candidates.isEmpty()) return@LaunchedEffect
+                    hitsLoading = true
+                    for (candidate in candidates) {
+                        if (siteHits.size >= 5) break
+                        val hit = withContext(Dispatchers.IO) {
+                            runCatching {
+                                kotlinx.coroutines.withTimeout(if (candidate.type == 3) 12_000L else 8_000L) {
+                                    SourceLoader.search(context, cfg, candidate, vodTitle)
+                                }
+                            }.getOrNull()
+                        }?.let { results ->
+                            // 先要片名完全一致的，没有再退回「包含」匹配（避免把综艺/花絮当成正片）
+                            val exact = results.firstOrNull {
+                                it.name.isNotBlank() && sameName(it.name, vodTitle) && it.name.trim() == vodTitle.trim()
+                            }
+                            exact ?: results.firstOrNull { it.name.isNotBlank() && sameName(it.name, vodTitle) }
+                        }
+                        if (hit != null && siteHits.none { it.siteKey == candidate.key }) {
+                            siteHits = siteHits + SiteHit(candidate.key, candidate.name, hit.id, hit.name)
+                        }
+                    }
+                    hitsCache[cacheKey] = siteHits
+                    hitsLoading = false
+                }
+
                 DetailScreen(
-                    title = detail?.name ?: current.vodId,
+                    title = vodTitle,
                     status = detailStatus,
                     detail = detail,
+                    siteHits = siteHits,
+                    resolvePlay = { flag, episode ->
+                        val target = site ?: throw IllegalStateException("站点已失效，回首页重进")
+                        playUrlFor(target, flag, episode)
+                    },
                     onPlay = { flag, episode ->
-                        if (site != null) play(site, flag, episode, detail?.name ?: "")
+                        if (site != null) play(site, flag, episode, vodTitle)
+                    },
+                    onSwitchSite = { hit ->
+                        siteOf(hit.siteKey)?.let { openDetail(it, hit.vodId, hit.vodName) }
                     },
                     onRetry = { if (site != null) openDetail(site, current.vodId, current.vodName) },
                     onBack = { screen = Screen.Home },

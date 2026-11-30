@@ -38,8 +38,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import androidx.compose.ui.platform.LocalContext
 import coil3.compose.AsyncImage
+import coil3.network.NetworkHeaders
+import coil3.network.httpHeaders
+import coil3.request.ImageRequest
 import com.example.tvbox.data.VodItem
+import com.example.tvbox.net.splitUrlHeaders
 import com.example.tvbox.ui.theme.TvBoxColors
 
 /**
@@ -55,6 +60,22 @@ fun PosterCard(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
+    val context = LocalContext.current
+
+    // 蜘蛛站的海报串常带 @Referer=https://... 这类头，必须拆开单独透传，否则豆瓣图床直接 400
+    val imageRequest = remember(item.pic) {
+        val parsed = splitUrlHeaders(item.pic)
+        ImageRequest.Builder(context)
+            .data(parsed.url)
+            .apply {
+                if (parsed.headers.isNotEmpty()) {
+                    val builder = NetworkHeaders.Builder()
+                    parsed.headers.forEach { (name, value) -> builder.set(name, value) }
+                    httpHeaders(builder.build())
+                }
+            }
+            .build()
+    }
 
     Box(
         modifier = modifier
@@ -102,7 +123,7 @@ fun PosterCard(
 
         if (item.pic.isNotBlank()) {
             AsyncImage(
-                model = item.pic,
+                model = imageRequest,
                 contentDescription = item.name,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),

@@ -88,7 +88,7 @@ fun TvChip(
                                 false
                             }
                         }
-                        Key.DirectionUp -> true
+                        // 不要吞掉 UP：详情页里 chip 上方还有预览播放器/线路，交给默认焦点搜索
                         else -> false
                     }
                 }

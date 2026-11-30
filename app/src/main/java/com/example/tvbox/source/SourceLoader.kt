@@ -45,7 +45,12 @@ object SourceLoader {
         }
         3 -> {
             val raw = callSpider(context, config, site, SpiderProtocol.OP_HOME)
-            SiteHome(categories = parseCategories(raw), items = parseItems(raw))
+            val items = parseItems(raw)
+            android.util.Log.d(
+                "TvBoxHome",
+                "spider home items=" + items.size + " blankPic=" + items.count { it.pic.isBlank() },
+            )
+            SiteHome(categories = parseCategories(raw), items = items)
         }
         else -> throw IllegalStateException("站点类型 " + site.type + " 暂不支持")
     }

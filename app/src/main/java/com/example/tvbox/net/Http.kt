@@ -32,6 +32,29 @@ object Http {
             .build()
     }
 
+    /**
+     * 图片加载专用客户端（Coil 用它）。
+     *
+     * 豆瓣图床（`*.doubanio.com`）对没有 Referer 的请求直接返回 418，
+     * 海报就只剩占位首字；这里统一补 UA + 豆瓣 Referer，其它图床不受影响。
+     */
+    val imageClient: OkHttpClient by lazy {
+        client.newBuilder()
+            .addInterceptor { chain ->
+                val request = chain.request()
+                val builder = request.newBuilder()
+                if (request.header("User-Agent") == null) builder.header("User-Agent", USER_AGENT)
+                if (request.header("Referer") == null) {
+                    val host = request.url.host
+                    if (host.endsWith("doubanio.com") || host.endsWith("douban.com")) {
+                        builder.header("Referer", "https://movie.douban.com/")
+                    }
+                }
+                chain.proceed(builder.build())
+            }
+            .build()
+    }
+
     fun get(url: String, headers: Map<String, String>? = null): String =
         execute(url, headers, "GET", null, null)
 

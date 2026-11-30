@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -108,6 +109,10 @@ fun HomeScreen(
 
     LaunchedEffect(Unit) { requestFocusWhenReady(spiderRequester) }
 
+    // 全 App 统一卡片宽度：屏幕宽度按 6 等分（减去左右留白与 5 个间距）
+    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    val cardWidth = (screenWidth - TvBoxDimens.ScreenPadding * 2 - 8.dp * 5) / 6
+
     val tabs = remember(categories) {
         listOf(VodCategory(HOME_TAB_ID, "首页")) + categories
     }
@@ -137,6 +142,8 @@ fun HomeScreen(
                         requester = spiderRequester,
                         onClick = onPickSpider,
                     )
+                    Spacer(Modifier.weight(1f))
+                    Clock()
                 }
             }
 
@@ -184,7 +191,7 @@ fun HomeScreen(
                         item("recent") {
                             Column {
                                 SectionLabel("最近观看")
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     items(items = recent, key = { it.siteKey + it.vodId }) { record ->
                                         PosterCard(
                                             item = VodItem(
@@ -197,7 +204,7 @@ fun HomeScreen(
                                                 typeName = "",
                                             ),
                                             requester = posterRequesters.getOrPut("recent-" + record.vodId) { FocusRequester() },
-                                            modifier = Modifier.width(100.dp),
+                                            modifier = Modifier.width(cardWidth),
                                             onClick = { onOpenRecent(record) },
                                         )
                                     }
@@ -210,13 +217,13 @@ fun HomeScreen(
                         item("update-label") { SectionLabel("更新推荐") }
                         val rows = homeItems.chunked(6)
                         items(items = rows, key = { row -> "home-" + row.first().id }) { row ->
-                            PosterRow(row = row, requesters = posterRequesters, onOpenVod = onOpenVod)
+                            PosterRow(row = row, cardWidth = cardWidth, requesters = posterRequesters, onOpenVod = onOpenVod)
                         }
                     }
                 } else {
                     val rows = items.chunked(6)
                     items(items = rows, key = { row -> "cat-" + row.first().id }) { row ->
-                        PosterRow(row = row, requesters = posterRequesters, onOpenVod = onOpenVod)
+                        PosterRow(row = row, cardWidth = cardWidth, requesters = posterRequesters, onOpenVod = onOpenVod)
                     }
                 }
             }
@@ -227,6 +234,7 @@ fun HomeScreen(
 @Composable
 private fun PosterRow(
     row: List<VodItem>,
+    cardWidth: androidx.compose.ui.unit.Dp,
     requesters: MutableMap<String, FocusRequester>,
     onOpenVod: (VodItem) -> Unit,
 ) {
@@ -235,12 +243,33 @@ private fun PosterRow(
             PosterCard(
                 item = item,
                 requester = requesters.getOrPut(item.id) { FocusRequester() },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.width(cardWidth),
                 onClick = { onOpenVod(item) },
             )
         }
-        repeat(6 - row.size) { Spacer(Modifier.weight(1f)) }
+        repeat(6 - row.size) { Spacer(Modifier.width(cardWidth)) }
     }
+}
+
+/** 右上角时钟（状态栏隐藏后由它显示时间）。 */
+@Composable
+private fun Clock() {
+    val text by androidx.compose.runtime.produceState(initialValue = nowText()) {
+        while (true) {
+            value = nowText()
+            kotlinx.coroutines.delay(20_000)
+        }
+    }
+    Text(text = text, fontSize = 14.sp, color = TvBoxColors.TextMuted)
+}
+
+private fun nowText(): String {
+    val calendar = java.util.Calendar.getInstance()
+    return String.format(
+        "%02d:%02d",
+        calendar.get(java.util.Calendar.HOUR_OF_DAY),
+        calendar.get(java.util.Calendar.MINUTE),
+    )
 }
 
 /** 占位骨架：加载时按同样的 6 列网格呼吸，避免大片空白。 */
