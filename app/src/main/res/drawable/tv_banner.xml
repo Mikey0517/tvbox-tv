@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TV 桌面 banner，标准比例 320x180。矢量图只为免去二进制资源，正式版可换成同尺寸 PNG。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path
+        android:fillColor="#0B0D10"
+        android:pathData="M0,0h320v180H0z" />
+    <path
+        android:fillColor="#151A20"
+        android:pathData="M0,120h320v60H0z" />
+    <path
+        android:fillColor="#4CC2FF"
+        android:pathData="M132,52 L196,90 L132,128z" />
+    <path
+        android:fillColor="#93A0AE"
+        android:pathData="M40,150h240v6H40z" />
+</vector>

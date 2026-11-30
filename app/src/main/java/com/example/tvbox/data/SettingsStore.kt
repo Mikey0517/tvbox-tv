@@ -1,0 +1,47 @@
+package com.example.tvbox.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+private val Context.tvBoxDataStore: DataStore<Preferences> by preferencesDataStore(name = "tvbox_settings")
+
+/**
+ * 设置持久化。阶段 2 只有一个字段（配置 URL），用 DataStore 是为了后面加字段
+ * （spider 缓存路径、播放器偏好、update ignore 版本）时不用换存储方案。
+ */
+class SettingsStore(context: Context) {
+
+    private val dataStore = context.applicationContext.tvBoxDataStore
+
+    val configUrl: Flow<String> = dataStore.data.map { it[KEY_CONFIG_URL].orEmpty() }
+
+    val serverUrl: Flow<String> = dataStore.data.map { it[KEY_SERVER_URL].orEmpty() }
+
+    suspend fun readConfigUrl(): String = configUrl.first()
+
+    suspend fun readServerUrl(): String = serverUrl.first()
+
+    suspend fun saveServerUrl(url: String) {
+        dataStore.edit { preferences ->
+            preferences[KEY_SERVER_URL] = url.trim()
+        }
+    }
+
+    suspend fun saveConfigUrl(url: String) {
+        dataStore.edit { preferences ->
+            preferences[KEY_CONFIG_URL] = url.trim()
+        }
+    }
+
+    private companion object {
+        val KEY_CONFIG_URL = stringPreferencesKey("config_url")
+        val KEY_SERVER_URL = stringPreferencesKey("server_url")
+    }
+}

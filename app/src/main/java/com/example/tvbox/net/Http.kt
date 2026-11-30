@@ -1,0 +1,118 @@
+package com.example.tvbox.net
+
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.util.concurrent.TimeUnit
+
+/**
+ * 全站唯一的 HTTP 出口。
+ *
+ * 为什么从 HttpURLConnection 换成 OkHttp（阶段 3 实测结论）：
+ * 同一台设备、同一个 URL，设备上的 curl 1.5 秒拿到 200，
+ * 而 HttpURLConnection 直接 SocketTimeout —— 国内网络下 IPv6 先连、
+ * Java 那套 HTTP 栈没有 Happy Eyeballs 回退，热点网络尤其容易卡死。
+ * OkHttp 自带 IPv4/IPv6 竞速与连接池，且 spider jar 里的第三方代码本来
+ * 就按 okhttp3 的类编译，宿主引 OkHttp 也是一举两得。
+ */
+object Http {
+
+    private const val USER_AGENT =
+        "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
+
+    private val client: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .callTimeout(45, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+    }
+
+    fun get(url: String, headers: Map<String, String>? = null): String =
+        execute(url, headers, "GET", null, null)
+
+    fun getBytes(url: String, headers: Map<String, String>? = null): ByteArray {
+        val request = baseRequest(url, headers, "GET", null).build()
+        return call(url, request) { it.bytes() }
+    }
+
+    fun post(url: String, body: String?, contentType: String? = null): String {
+        val mediaType = (contentType ?: "application/json; charset=utf-8").toMediaType()
+        return execute(url, null, "POST", body ?: "", mediaType)
+    }
+
+    private fun execute(
+        url: String,
+        headers: Map<String, String>?,
+        method: String,
+        body: String?,
+        mediaType: okhttp3.MediaType?,
+    ): String {
+        val request = baseRequest(url, headers, method, body, mediaType).build()
+        return call(url, request) { it.string() }
+    }
+
+    private fun baseRequest(
+        url: String,
+        headers: Map<String, String>?,
+        method: String,
+        body: String?,
+        mediaType: okhttp3.MediaType? = null,
+    ): Request.Builder {
+        val builder = Request.Builder()
+            .url(url)
+            .header("User-Agent", USER_AGENT)
+            .header("Accept", "application/json, text/plain, */*")
+        headers?.forEach { (key, value) -> builder.header(key, value) }
+        if (method == "POST") {
+            builder.post((body ?: "").toRequestBody(mediaType))
+        } else {
+            builder.get()
+        }
+        return builder
+    }
+
+    private fun <T> call(url: String, request: Request, reader: (okhttp3.ResponseBody) -> T): T {
+        try {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    val snippet = runCatching { response.body.string().take(200) }.getOrDefault("")
+                    throw HttpException(response.code, snippet)
+                }
+                return reader(response.body)
+            }
+        } catch (e: HttpException) {
+            throw e
+        } catch (e: java.net.SocketTimeoutException) {
+            throw logAndWrap(url, e, "连接超时，配置源没有响应（网络或源站太慢）")
+        } catch (e: java.net.UnknownHostException) {
+            throw logAndWrap(url, e, "域名解析失败，检查地址拼写")
+        } catch (e: javax.net.ssl.SSLException) {
+            throw logAndWrap(url, e, "TLS 握手失败（证书或协议不兼容）")
+        } catch (e: java.io.IOException) {
+            val raw = e.message.orEmpty()
+            val friendly = when {
+                raw.contains("unexpected end of stream") || e is java.io.EOFException ->
+                    "连接被对端断开：目标端口没有服务，或被防火墙/代理拦截"
+                raw.contains("Connection refused", ignoreCase = true) -> "连接被拒绝：目标端口没有服务"
+                else -> "网络请求失败：" + raw.ifBlank { e.javaClass.simpleName }
+            }
+            throw logAndWrap(url, e, friendly)
+        }
+    }
+
+    private fun logAndWrap(url: String, e: Throwable, friendly: String): HttpException {
+        android.util.Log.e("TvBoxHttp", url + " -> " + e.javaClass.name + ": " + e.message, e)
+        return HttpException(0, friendly)
+    }
+}
+
+class HttpException(val code: Int, val detail: String) :
+    Exception(
+        // code <= 0 表示请求根本没走到 HTTP 层（DNS/超时/断连），此时不要再拼 "HTTP 0"
+        if (code > 0) "HTTP " + code + " · " + detail else detail,
+    )

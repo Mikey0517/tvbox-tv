@@ -1,0 +1,32 @@
+# ---- 构建产物 ----
+build/
+app/build/
+.gradle/
+.kotlin/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# ---- 本机配置（含 SDK 绝对路径，绝不能提交） ----
+local.properties
+keystore.properties
+*.jks
+*.keystore
+
+# ---- 产物 ----
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# ---- IDE ----
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+*.swp
+
+# ---- 系统 ----
+.DS_Store
+Thumbs.db
