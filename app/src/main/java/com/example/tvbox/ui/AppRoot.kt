@@ -344,6 +344,22 @@ fun TvBoxApp() {
                 recent = recent,
                 loading = homeStatus is LoadStatus.Loading ||
                     (currentSpider != null && home == null && homeStatus !is LoadStatus.Error),
+                errorText = when {
+                    configStatus is LoadStatus.Error -> (configStatus as LoadStatus.Error).message
+                    homeStatus is LoadStatus.Error -> (homeStatus as LoadStatus.Error).message
+                    else -> null
+                },
+                onRetry = {
+                    val saved = configUrl
+                    if (config == null && saved.isNotBlank()) {
+                        scope.launch { loadConfig(saved) }
+                    } else {
+                        currentSpider?.let { openHome(it) } ?: run {
+                            currentSpider = null
+                            if (saved.isNotBlank()) scope.launch { loadConfig(saved) }
+                        }
+                    }
+                },
                 onPickSpider = { showSpiderPicker = true },
                 onOpenLive = { showLivePicker = true },
                 onSearch = { showSearch = true },

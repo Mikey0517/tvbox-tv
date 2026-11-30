@@ -273,25 +273,32 @@ fun DetailScreen(
                         typeName.isBlank() -> "版本"
                         else -> typeName
                     }
+                    val isSeries = episodes.size > 1
                     DetailLabel(
-                        if (episodes.size > 1) label + " · 共 " + episodes.size + " 集" else label,
+                        if (isSeries) label + " · 共 " + episodes.size + " 集" else label,
                     )
                     Spacer(Modifier.height(8.dp))
+                    // 剧集：一集一个 tag（点了直接播这一集）；电影：把线路当语言/版本 tag
+                    val tagLabels = when {
+                        isSeries -> episodes.map { it.name }
+                        flags.size > 1 -> flags.map { it.name }
+                        else -> listOf(episodes.firstOrNull()?.name ?: "正片")
+                    }
+                    val selectedTag = if (isSeries || flags.size <= 1) episodeIndex else lineIndex
                     TypeTags(
-                        flags = flags,
-                        episodes = episodes,
-                        lineIndex = lineIndex,
-                        episodeIndex = episodeIndex,
+                        labels = tagLabels,
+                        selectedIndex = selectedTag,
                         requesterFor = { index -> episodeRequester(index) },
-                        onPickEpisode = { index ->
-                            episodeIndex = index
-                            val targetLine = flags.getOrNull(lineIndex)
-                            val targetEpisode = episodes.getOrNull(index)
-                            if (targetLine != null && targetEpisode != null) onPlay(targetLine, targetEpisode)
-                        },
-                        onPickFlag = { index ->
-                            lineIndex = index
-                            episodeIndex = 0
+                        onPick = { index ->
+                            if (isSeries) {
+                                episodeIndex = index
+                                val targetLine = flags.getOrNull(lineIndex)
+                                val targetEpisode = episodes.getOrNull(index)
+                                if (targetLine != null && targetEpisode != null) onPlay(targetLine, targetEpisode)
+                            } else if (flags.size > 1) {
+                                lineIndex = index
+                                episodeIndex = 0
+                            }
                         },
                     )
                 }
@@ -332,37 +339,27 @@ private fun DetailLabel(text: String) {
     )
 }
 
-/**
- * 类型 tag 区。
- * 剧集（多集）：一集一个 tag，点了直接播这一集。
- * 电影（单集）：把线路当作语言/版本 tag（国语、粤语、HD…），点了切线路。
- */
+/** 类型 tag 区：一行行排开的小 tag，点了按上层给的语义处理。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TypeTags(
-    flags: List<VodFlag>,
-    episodes: List<VodEpisode>,
-    lineIndex: Int,
-    episodeIndex: Int,
+    labels: List<String>,
+    selectedIndex: Int,
     requesterFor: (Int) -> FocusRequester,
-    onPickEpisode: (Int) -> Unit,
-    onPickFlag: (Int) -> Unit,
+    onPick: (Int) -> Unit,
 ) {
-    val isSeries = episodes.size > 1
-    val labels = if (isSeries) episodes.map { it.name } else flags.map { it.name }
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         maxItemsInEachRow = 8,
     ) {
         labels.forEachIndexed { index, label ->
-            val selected = if (isSeries) index == episodeIndex else index == lineIndex
             TvChip(
                 text = label,
-                selected = selected,
+                selected = index == selectedIndex,
                 requester = requesterFor(index),
                 small = true,
-                onClick = { if (isSeries) onPickEpisode(index) else onPickFlag(index) },
+                onClick = { onPick(index) },
             )
         }
     }

@@ -83,6 +83,8 @@ fun HomeScreen(
     categoryItems: List<VodItem>,
     recent: List<WatchRecord>,
     loading: Boolean,
+    errorText: String? = null,
+    onRetry: () -> Unit = {},
     onPickSpider: () -> Unit,
     onOpenLive: () -> Unit,
     onSearch: () -> Unit,
@@ -181,6 +183,31 @@ fun HomeScreen(
                 contentPadding = PaddingValues(bottom = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                if (errorText != null) {
+                    // 配置拉不到 / 站点挂了：不能一直挂着骨架，要让用户能重试或去设置
+                    item("error") {
+                        Column(Modifier.padding(top = 40.dp)) {
+                            TvStateMessage(errorText, color = TvBoxColors.Error)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TvChip(
+                                    text = "重试",
+                                    selected = false,
+                                    requester = remember { FocusRequester() },
+                                    radius = 10.dp,
+                                    onClick = onRetry,
+                                )
+                                TvChip(
+                                    text = "设置",
+                                    selected = false,
+                                    requester = remember { FocusRequester() },
+                                    radius = 10.dp,
+                                    onClick = onOpenSettings,
+                                )
+                            }
+                        }
+                    }
+                    return@LazyColumn
+                }
                 if (loading || items.isEmpty()) {
                     item("skeleton") { SkeletonGrid() }
                     return@LazyColumn

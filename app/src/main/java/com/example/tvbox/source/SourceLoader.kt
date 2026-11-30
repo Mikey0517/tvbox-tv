@@ -141,6 +141,9 @@ object SourceLoader {
                     vodId = vodId,
                     name = vodName,
                 )
+                if (raw.isBlank()) {
+                    throw IllegalStateException("这个 spider 没返回详情（加固包多半只支持首页列表）")
+                }
                 val list = JSONObject(raw).optJSONArray("list")
                     ?: throw IllegalStateException("spider detailContent 没有返回 list")
                 val obj = list.optJSONObject(0)
