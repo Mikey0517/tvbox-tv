@@ -151,9 +151,9 @@ fun HomeScreen(
                     modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    TvChip(text = "直播", selected = false, requester = liveRequester, onClick = onOpenLive, small = true)
-                    TvChip(text = "搜索", selected = false, requester = searchRequester, onClick = onSearch, small = true)
-                    TvChip(text = "设置", selected = false, requester = settingsRequester, onClick = onOpenSettings, small = true)
+                    TvChip(text = "直播", selected = false, requester = liveRequester, onClick = onOpenLive)
+                    TvChip(text = "搜索", selected = false, requester = searchRequester, onClick = onSearch)
+                    TvChip(text = "设置", selected = false, requester = settingsRequester, onClick = onOpenSettings)
                 }
             }
 
@@ -195,13 +195,13 @@ fun HomeScreen(
                         item("update-label") { SectionLabel("更新推荐") }
                         val rows = homeItems.chunked(6)
                         items(items = rows, key = { row -> "home-" + row.first().id }) { row ->
-                            PosterRow(row = row, width = 100.dp, requesters = posterRequesters, onOpenVod = onOpenVod)
+                            PosterRow(row = row, requesters = posterRequesters, onOpenVod = onOpenVod)
                         }
                     }
                 } else {
                     val rows = items.chunked(6)
                     items(items = rows, key = { row -> "cat-" + row.first().id }) { row ->
-                        PosterRow(row = row, width = 100.dp, requesters = posterRequesters, onOpenVod = onOpenVod)
+                        PosterRow(row = row, requesters = posterRequesters, onOpenVod = onOpenVod)
                     }
                 }
             }
@@ -212,20 +212,19 @@ fun HomeScreen(
 @Composable
 private fun PosterRow(
     row: List<VodItem>,
-    width: androidx.compose.ui.unit.Dp,
     requesters: MutableMap<String, FocusRequester>,
     onOpenVod: (VodItem) -> Unit,
 ) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         row.forEach { item ->
             PosterCard(
                 item = item,
                 requester = requesters.getOrPut(item.id) { FocusRequester() },
-                modifier = Modifier.width(width),
+                modifier = Modifier.weight(1f),
                 onClick = { onOpenVod(item) },
             )
         }
-        repeat(6 - row.size) { Spacer(Modifier.width(width)) }
+        repeat(6 - row.size) { Spacer(Modifier.weight(1f)) }
     }
 }
 
@@ -270,8 +269,8 @@ private fun SpiderTitle(
     ) {
         Text(
             text = name,
-            fontSize = 21.sp,
-            fontWeight = FontWeight.Bold,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
             color = if (focused) TvBoxColors.Accent else TvBoxColors.TextPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

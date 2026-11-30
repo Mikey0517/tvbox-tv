@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -70,7 +71,11 @@ private fun PickerRow(
             }
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
             .background(
-                if (focused) TvBoxColors.SurfaceFocused else Color.Transparent,
+                when {
+                    focused -> Color(0xFF383B45)
+                    selected -> TvBoxColors.SurfaceSelected
+                    else -> Color.Transparent
+                },
                 RoundedCornerShape(8.dp),
             )
             .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -100,8 +105,10 @@ fun SpiderPickerOverlay(
 ) {
     BackHandler { onDismiss() }
 
-    val firstRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { requestFocusWhenReady(firstRequester) }
+    val requesters = remember { mutableMapOf<String, FocusRequester>() }
+    val currentRequester = remember { FocusRequester() }
+
+    LaunchedEffect(currentKey) { requestFocusWhenReady(currentRequester) }
 
     Box(
         modifier = Modifier.fillMaxSize().background(Color(0xE6000000)),
@@ -110,16 +117,18 @@ fun SpiderPickerOverlay(
         LazyColumn(
             modifier = Modifier
                 .width(380.dp)
-                .height(600.dp)
+                .fillMaxHeight(0.8f)
                 .background(TvBoxColors.Surface, RoundedCornerShape(14.dp))
                 .padding(vertical = 8.dp, horizontal = 8.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             items(items = sites, key = { it.key }) { site ->
+                val isCurrent = site.key == currentKey
                 PickerRow(
                     text = site.name,
-                    selected = site.key == currentKey,
-                    requester = if (site == sites.first()) firstRequester else remember { FocusRequester() },
+                    selected = isCurrent,
+                    requester = if (isCurrent) currentRequester
+                    else requesters.getOrPut(site.key) { FocusRequester() },
                     onClick = { onPick(site) },
                 )
             }
@@ -147,7 +156,7 @@ fun LivePickerOverlay(
         LazyColumn(
             modifier = Modifier
                 .width(380.dp)
-                .height(560.dp)
+                .fillMaxHeight(0.8f)
                 .background(TvBoxColors.Surface, RoundedCornerShape(14.dp))
                 .padding(vertical = 8.dp, horizontal = 8.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),

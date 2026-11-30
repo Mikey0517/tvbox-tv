@@ -101,15 +101,6 @@ fun TvChip(
                 },
                 shape = RoundedCornerShape(if (small) 8.dp else TvBoxDimens.ChipRadius),
             )
-            .border(
-                width = if (focused) 2.dp else 1.dp,
-                color = when {
-                    focused -> TvBoxColors.BorderFocused
-                    selected -> TvBoxColors.AccentSoft
-                    else -> TvBoxColors.Border
-                },
-                shape = RoundedCornerShape(if (small) 8.dp else TvBoxDimens.ChipRadius),
-            )
             .padding(
                 horizontal = if (small) 14.dp else 22.dp,
                 vertical = if (small) 8.dp else 12.dp,

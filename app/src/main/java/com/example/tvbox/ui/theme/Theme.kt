@@ -11,12 +11,12 @@ import androidx.tv.material3.MaterialTheme
  * 这样在暗环境里"焦点在哪"一眼能看出来。
  */
 object TvBoxColors {
-    val Background = Color(0xFF0A0C0F)
-    val BackgroundElevated = Color(0xFF11151A)
-    val Surface = Color(0xFF161B21)
-    val SurfaceFocused = Color(0xFF233240)
-    val SurfaceSelected = Color(0xFF1B2A36)
-    val Border = Color(0xFF27313A)
+    val Background = Color(0xFF15161A)
+    val BackgroundElevated = Color(0xFF1B1C21)
+    val Surface = Color(0xFF1F2026)
+    val SurfaceFocused = Color(0xFF2C2E36)
+    val SurfaceSelected = Color(0xFF262830)
+    val Border = Color(0xFF2A2C33)
     val BorderFocused = Color(0xFF4CC2FF)
 
     val TextPrimary = Color(0xFFF2F5F8)
@@ -31,7 +31,7 @@ object TvBoxColors {
 }
 
 object TvBoxDimens {
-    val ScreenPadding = 40.dp
+    val ScreenPadding = 24.dp
     val CardRadius = 14.dp
     val ChipRadius = 999.dp
     val Gap = 12.dp

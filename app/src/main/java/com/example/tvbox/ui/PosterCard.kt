@@ -80,10 +80,12 @@ fun PosterCard(
                 ),
                 RoundedCornerShape(12.dp),
             )
-            .border(
-                width = if (focused) 2.dp else 1.dp,
-                color = if (focused) TvBoxColors.BorderFocused else TvBoxColors.Border,
-                shape = RoundedCornerShape(12.dp),
+            .then(
+                if (focused) {
+                    Modifier.border(2.dp, TvBoxColors.BorderFocused, RoundedCornerShape(12.dp))
+                } else {
+                    Modifier
+                },
             ),
     ) {
         // 占位层：图片没加载出来时也能看到片名首字
