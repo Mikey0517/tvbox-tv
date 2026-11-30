@@ -6,6 +6,8 @@ import com.example.tvbox.data.TvBoxSite
 import com.example.tvbox.data.VodDetail
 import com.example.tvbox.data.VodEpisode
 import com.example.tvbox.data.VodFlag
+import com.example.tvbox.data.SiteHome
+import com.example.tvbox.data.VodCategory
 import com.example.tvbox.data.VodItem
 import com.example.tvbox.spider.SpiderClient
 import com.example.tvbox.spider.SpiderProtocol
@@ -26,6 +28,93 @@ object SourceLoader {
             parseSpiderHome(raw)
         }
         else -> throw IllegalStateException("站点类型 " + site.type + " 暂不支持（WebHome 不在本项目范围内）")
+    }
+
+    /** 站点首页：分类 + 推荐内容（type 3 走 spider homeContent，type 0/1 走 CMS 列表接口）。 */
+    suspend fun homeWithCategories(
+        context: Context,
+        config: TvBoxConfig,
+        site: TvBoxSite,
+    ): SiteHome = when (site.type) {
+        0, 1 -> {
+            val body = MacCmsSource.homeRaw(site)
+            SiteHome(
+                categories = MacCmsSource.categoriesFromJson(body),
+                items = MacCmsSource.parseItems(body),
+            )
+        }
+        3 -> {
+            val raw = callSpider(context, config, site, SpiderProtocol.OP_HOME)
+            SiteHome(categories = parseCategories(raw), items = parseItems(raw))
+        }
+        else -> throw IllegalStateException("站点类型 " + site.type + " 暂不支持")
+    }
+
+    /** 某个分类的一页内容。 */
+    suspend fun category(
+        context: Context,
+        config: TvBoxConfig,
+        site: TvBoxSite,
+        typeId: String,
+        page: Int = 1,
+    ): List<VodItem> = when (site.type) {
+        0 -> MacCmsSource.categoryXml(site, typeId, page)
+        1 -> MacCmsSource.categoryJson(site, typeId, page)
+        3 -> parseItems(
+            callSpider(
+                context, config, site, SpiderProtocol.OP_CATEGORY,
+                tid = typeId, pg = page.toString(),
+            ),
+        )
+        else -> throw IllegalStateException("站点类型 " + site.type + " 暂不支持")
+    }
+
+    /** 搜索。 */
+    suspend fun search(
+        context: Context,
+        config: TvBoxConfig,
+        site: TvBoxSite,
+        keyword: String,
+    ): List<VodItem> = when (site.type) {
+        0, 1 -> MacCmsSource.searchJson(site, keyword)
+        3 -> parseItems(callSpider(context, config, site, SpiderProtocol.OP_SEARCH, name = keyword))
+        else -> throw IllegalStateException("站点类型 " + site.type + " 暂不支持")
+    }
+
+    private fun parseCategories(raw: String): List<VodCategory> {
+        if (raw.isBlank()) return emptyList()
+        val array = runCatching { org.json.JSONObject(raw).optJSONArray("class") }.getOrNull() ?: return emptyList()
+        val result = ArrayList<VodCategory>(array.length())
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            val id = obj.optString("type_id")
+            val name = obj.optString("type_name")
+            if (id.isNotBlank() && name.isNotBlank()) result.add(VodCategory(id, name))
+        }
+        return result
+    }
+
+    private fun parseItems(raw: String): List<VodItem> {
+        if (raw.isBlank()) return emptyList()
+        val array = runCatching { org.json.JSONObject(raw).optJSONArray("list") }.getOrNull() ?: return emptyList()
+        val result = ArrayList<VodItem>(array.length())
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            val id = obj.optString("vod_id").ifBlank { obj.optString("id") }
+            if (id.isBlank()) continue
+            result.add(
+                VodItem(
+                    id = id,
+                    name = obj.optString("vod_name"),
+                    pic = obj.optString("vod_pic"),
+                    remarks = obj.optString("vod_remarks"),
+                    year = obj.optString("vod_year"),
+                    area = obj.optString("vod_area"),
+                    typeName = obj.optString("type_name"),
+                ),
+            )
+        }
+        return result
     }
 
     suspend fun detail(
@@ -77,6 +166,8 @@ object SourceLoader {
         op: String,
         vodId: String = "",
         name: String = "",
+        tid: String = "",
+        pg: String = "1",
         flag: String = "",
         url: String = "",
     ): String {
@@ -88,6 +179,8 @@ object SourceLoader {
             ext = site.ext,
             vodId = vodId,
             name = name,
+            tid = tid,
+            pg = pg,
             flag = flag,
             url = url,
         )

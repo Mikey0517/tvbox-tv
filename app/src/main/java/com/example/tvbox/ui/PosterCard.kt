@@ -1,0 +1,183 @@
+package com.example.tvbox.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
+import coil3.compose.AsyncImage
+import com.example.tvbox.data.VodItem
+import com.example.tvbox.ui.theme.TvBoxColors
+
+/**
+ * 海报卡片：封面 + 标题 + 角标。
+ * 封面用 Coil 异步加载，失败/无图时退化成渐变块 + 片名首字，不会出现空黑块。
+ */
+@Composable
+fun PosterCard(
+    item: VodItem,
+    requester: FocusRequester,
+    onClick: () -> Unit,
+    onFocused: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+
+    LaunchedEffect(focused) { if (focused) onFocused() }
+
+    Box(
+        modifier = modifier
+            .focusRequester(requester)
+            .focusable(interactionSource = interactionSource)
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown &&
+                    (event.key == Key.DirectionCenter || event.key == Key.Enter)
+                ) {
+                    onClick()
+                    true
+                } else {
+                    false
+                }
+            }
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+            .aspectRatio(2f / 3f)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        if (focused) TvBoxColors.SurfaceFocused else TvBoxColors.Surface,
+                        TvBoxColors.BackgroundElevated,
+                    ),
+                ),
+                RoundedCornerShape(12.dp),
+            )
+            .border(
+                width = if (focused) 2.dp else 1.dp,
+                color = if (focused) TvBoxColors.BorderFocused else TvBoxColors.Border,
+                shape = RoundedCornerShape(12.dp),
+            ),
+    ) {
+        // 占位层：图片没加载出来时也能看到片名首字
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                text = item.name.take(1),
+                fontSize = 34.sp,
+                fontWeight = FontWeight.Bold,
+                color = TvBoxColors.TextMuted,
+            )
+        }
+
+        if (item.pic.isNotBlank()) {
+            AsyncImage(
+                model = item.pic,
+                contentDescription = item.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        // 底部压暗 + 片名（标题直接叠在海报上，避免卡片过高把标题挤出屏幕）
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000))),
+                    RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp),
+                )
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+        ) {
+            Column {
+                Text(
+                    text = item.name,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = TvBoxColors.TextPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    lineHeight = 16.sp,
+                )
+                if (item.remarks.isNotBlank()) {
+                    Text(
+                        text = item.remarks.take(10),
+                        fontSize = 11.sp,
+                        color = TvBoxColors.Accent,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+
+        // 右上角角标
+        if (item.typeName.isNotBlank()) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .background(Color(0xCC000000), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            ) {
+                Text(text = item.typeName.take(4), fontSize = 10.sp, color = TvBoxColors.TextSecondary)
+            }
+        }
+    }
+}
+
+/** 分类条：横向胶囊，可吸顶。 */
+@Composable
+fun CategoryBar(
+    categories: List<com.example.tvbox.data.VodCategory>,
+    selectedId: String,
+    requesters: MutableMap<String, FocusRequester>,
+    onSelect: (com.example.tvbox.data.VodCategory) -> Unit,
+    onFocused: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    androidx.compose.foundation.lazy.LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp),
+    ) {
+        items(items = categories, key = { it.typeId }) { category ->
+            TvChip(
+                text = category.name,
+                selected = category.typeId == selectedId,
+                requester = requesters.getOrPut(category.typeId) { FocusRequester() },
+                onClick = { onSelect(category) },
+                onFocused = { onFocused(category.name) },
+            )
+        }
+    }
+}

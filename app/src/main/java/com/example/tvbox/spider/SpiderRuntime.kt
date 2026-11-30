@@ -294,6 +294,19 @@ object SpiderRuntime {
         return raw
     }
 
+    /** 分类内容：categoryContent(tid, pg, filter, extend)。 */
+    fun categoryJson(context: Context, config: TvBoxConfig, site: TvBoxSite, tid: String, pg: String): String {
+        val instance = instance(context, config, site)
+        val method = instance.javaClass.methods.firstOrNull {
+            it.name == "categoryContent" && it.parameterTypes.size == 4
+        } ?: throw IllegalStateException("该 Spider 没有 categoryContent 方法")
+        val extend = HashMap<String, String>()
+        val raw = runCatching { method.invoke(instance, tid, pg, false, extend) as? String }
+            .getOrElse { e -> throw IllegalStateException("categoryContent 调用失败：" + describe(e)) }
+        android.util.Log.d("TvBoxSpider", "categoryContent(tid=" + tid + ", pg=" + pg + ") -> len=" + (raw?.length ?: 0))
+        return raw.orEmpty()
+    }
+
     /** 搜索：拿关键词对应的 vod_id，用于 detail 返回空时兜底。 */
     fun searchJson(context: Context, config: TvBoxConfig, site: TvBoxSite, keyword: String): String {
         val instance = instance(context, config, site)

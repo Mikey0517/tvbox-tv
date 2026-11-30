@@ -115,6 +115,19 @@ class SpiderService : Service() {
                 }
                 raw
             }
+            SpiderProtocol.OP_CATEGORY -> SpiderRuntime.categoryJson(
+                this,
+                config,
+                site,
+                request.optString("tid"),
+                request.optString("pg", "1"),
+            )
+            SpiderProtocol.OP_SEARCH -> SpiderRuntime.searchJson(
+                this,
+                config,
+                site,
+                request.optString("name"),
+            )
             SpiderProtocol.OP_PLAYER -> SpiderRuntime.playerContent(
                 this,
                 config,

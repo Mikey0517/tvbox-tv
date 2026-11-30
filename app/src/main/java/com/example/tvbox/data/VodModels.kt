@@ -37,3 +37,16 @@ data class VodEpisode(
     val name: String,
     val url: String,
 )
+
+
+/** TVBox 的分类（homeContent 里的 class 数组）。 */
+data class VodCategory(
+    val typeId: String,
+    val name: String,
+)
+
+/** 站点首页：分类列表 + 首页推荐内容。 */
+data class SiteHome(
+    val categories: List<VodCategory>,
+    val items: List<VodItem>,
+)

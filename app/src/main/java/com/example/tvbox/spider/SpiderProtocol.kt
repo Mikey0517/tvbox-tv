@@ -15,6 +15,8 @@ object SpiderProtocol {
     const val OP_HOME = "home"
     const val OP_DETAIL = "detail"
     const val OP_PLAYER = "player"
+    const val OP_CATEGORY = "category"
+    const val OP_SEARCH = "search"
 
     fun request(
         op: String,
@@ -24,6 +26,8 @@ object SpiderProtocol {
         ext: String,
         vodId: String = "",
         name: String = "",
+        tid: String = "",
+        pg: String = "1",
         flag: String = "",
         url: String = "",
     ): JSONObject = JSONObject().apply {
@@ -34,6 +38,8 @@ object SpiderProtocol {
         put("ext", ext)
         put("vodId", vodId)
         put("name", name)
+        put("tid", tid)
+        put("pg", pg)
         put("flag", flag)
         put("url", url)
     }

@@ -28,6 +28,12 @@ object MacCmsSource {
 
     // ---------------- type 1: JSON ----------------
 
+    /** 首页原始 JSON（要同时拿 class 分类和 list 内容）。 */
+    fun homeRaw(site: TvBoxSite): String = Http.get(listUrl(site.api, page = 1))
+
+    /** 从原始 JSON 里取 list。 */
+    fun parseItems(body: String): List<VodItem> = parseJsonList(body)
+
     fun homeJson(site: TvBoxSite): List<VodItem> {
         val body = Http.get(listUrl(site.api, page = 1))
         return parseJsonList(body)
@@ -174,6 +180,28 @@ object MacCmsSource {
     }
 
     // ---------------- 公共 ----------------
+
+    /** 解析接口返回里的 class 数组（分类）。 */
+    fun categoriesFromJson(body: String): List<com.example.tvbox.data.VodCategory> {
+        val root = runCatching { JSONObject(body) }.getOrNull() ?: return emptyList()
+        val array = root.optJSONArray("class") ?: return emptyList()
+        val result = ArrayList<com.example.tvbox.data.VodCategory>(array.length())
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            val id = obj.optString("type_id").ifBlank { obj.optString("type_pid") }
+            val name = obj.optString("type_name")
+            if (id.isNotBlank() && name.isNotBlank()) {
+                result.add(com.example.tvbox.data.VodCategory(id, name))
+            }
+        }
+        return result
+    }
+
+    /** type 1 的搜索：多数 CMS 支持 ac=videolist&wd=关键词。 */
+    fun searchJson(site: TvBoxSite, keyword: String): List<VodItem> {
+        val body = Http.get(buildUrl(site.api, "ac=videolist&wd=" + java.net.URLEncoder.encode(keyword, "UTF-8")))
+        return parseJsonList(body)
+    }
 
     /** 把 vod_play_from / vod_play_url 拆成「线路 -> 集列表」。 */
     fun splitPlay(playFrom: String, playUrl: String): List<VodFlag> {

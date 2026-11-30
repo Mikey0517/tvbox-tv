@@ -1,5 +1,7 @@
 package com.example.tvbox.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -7,32 +9,32 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import java.io.File
+import com.example.tvbox.BuildConfig
+import com.example.tvbox.data.LiveChannel
+import com.example.tvbox.data.LivePlaylist
 import com.example.tvbox.data.SettingsStore
+import com.example.tvbox.data.SiteHome
 import com.example.tvbox.data.TvBoxConfig
 import com.example.tvbox.data.TvBoxConfigParser
+import com.example.tvbox.data.TvBoxLive
 import com.example.tvbox.data.TvBoxSite
+import com.example.tvbox.data.VodCategory
 import com.example.tvbox.data.VodDetail
 import com.example.tvbox.data.VodEpisode
 import com.example.tvbox.data.VodFlag
-import com.example.tvbox.data.LiveChannel
-import com.example.tvbox.data.LivePlaylist
-import com.example.tvbox.data.TvBoxLive
 import com.example.tvbox.data.VodItem
-import com.example.tvbox.source.LiveLoader
-import com.example.tvbox.BuildConfig
 import com.example.tvbox.net.ApkInstaller
 import com.example.tvbox.net.Http
 import com.example.tvbox.net.UpdateChecker
 import com.example.tvbox.net.UpdateInfo
+import com.example.tvbox.source.LiveLoader
 import com.example.tvbox.source.SourceLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /** 加载状态，所有页面共用。 */
 sealed interface LoadStatus {
@@ -45,7 +47,7 @@ sealed interface LoadStatus {
 private sealed interface Screen {
     data object Home : Screen
     data object Settings : Screen
-    data class Site(val siteKey: String) : Screen
+    data object Site : Screen
     data class Detail(val siteKey: String, val vodId: String, val vodName: String = "") : Screen
     data class Player(
         val siteKey: String,
@@ -55,7 +57,6 @@ private sealed interface Screen {
         val headers: Map<String, String> = emptyMap(),
         val liveIndex: Int = -1,
     ) : Screen
-
     data class Live(val sourceIndex: Int) : Screen
 }
 
@@ -68,12 +69,29 @@ fun TvBoxApp() {
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
     var configUrl by remember { mutableStateOf("") }
     var serverUrl by remember { mutableStateOf("") }
-    var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
-    var serverTestResult by remember { mutableStateOf<String?>(null) }
-    var updateProgress by remember { mutableStateOf<String?>(null) }
     var config by remember { mutableStateOf<TvBoxConfig?>(null) }
-    var status by remember { mutableStateOf<LoadStatus>(LoadStatus.Idle) }
+    var configStatus by remember { mutableStateOf<LoadStatus>(LoadStatus.Idle) }
+    var serverTestResult by remember { mutableStateOf<String?>(null) }
+    var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
+    var updateProgress by remember { mutableStateOf<String?>(null) }
 
+    // 首页状态
+    var currentSpider by remember { mutableStateOf<TvBoxSite?>(null) }
+    var home by remember { mutableStateOf<SiteHome?>(null) }
+    var homeStatus by remember { mutableStateOf<LoadStatus>(LoadStatus.Idle) }
+    var selectedCategoryId by remember { mutableStateOf("") }
+    var categoryItems by remember { mutableStateOf<List<VodItem>>(emptyList()) }
+    var statusText by remember { mutableStateOf("") }
+
+    // 弹窗状态
+    var showSpiderPicker by remember { mutableStateOf(false) }
+    var showLivePicker by remember { mutableStateOf(false) }
+    var showSearch by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var searchStatus by remember { mutableStateOf<LoadStatus>(LoadStatus.Idle) }
+    var searchResults by remember { mutableStateOf<List<VodItem>>(emptyList()) }
+
+    // 其它页面状态
     var siteItems by remember { mutableStateOf<List<VodItem>>(emptyList()) }
     var siteStatus by remember { mutableStateOf<LoadStatus>(LoadStatus.Idle) }
     var detail by remember { mutableStateOf<VodDetail?>(null) }
@@ -86,36 +104,61 @@ fun TvBoxApp() {
     suspend fun loadConfig(url: String) {
         if (url.isBlank()) {
             config = null
-            status = LoadStatus.Error("还没有配置地址：进「设置」填一个 TVBox 配置 URL")
+            configStatus = LoadStatus.Error("还没有配置地址：进「设置」填一个 TVBox 配置 URL")
             return
         }
-        status = LoadStatus.Loading
+        configStatus = LoadStatus.Loading
         runCatching { withContext(Dispatchers.IO) { TvBoxConfigParser.parse(Http.get(url)) } }
             .onSuccess {
                 config = it
-                status = LoadStatus.Success
+                configStatus = LoadStatus.Success
             }
             .onFailure {
                 config = null
-                status = LoadStatus.Error(it.message ?: it.toString())
+                configStatus = LoadStatus.Error(it.message ?: it.toString())
             }
     }
 
-    fun openSite(site: TvBoxSite) {
-        screen = Screen.Site(site.key)
-        siteItems = emptyList()
-        siteStatus = LoadStatus.Loading
+    suspend fun loadCategory(site: TvBoxSite, category: VodCategory) {
+        val current = config ?: return
+        selectedCategoryId = category.typeId
+        categoryItems = emptyList()
+        statusText = "正在加载分类：" + category.name
+        runCatching {
+            withContext(Dispatchers.IO) { SourceLoader.category(context, current, site, category.typeId) }
+        }.onSuccess {
+            categoryItems = it
+            statusText = category.name + " · " + it.size + " 部"
+        }.onFailure {
+            categoryItems = emptyList()
+            statusText = "分类加载失败：" + (it.message ?: "")
+        }
+    }
+
+    fun openHome(site: TvBoxSite) {
+        val current = config ?: return
+        currentSpider = site
+        home = null
+        homeStatus = LoadStatus.Loading
+        selectedCategoryId = ""
+        categoryItems = emptyList()
+        statusText = "正在加载 " + site.name + " …"
         scope.launch {
-            val current = config ?: return@launch
-            runCatching { withContext(Dispatchers.IO) { SourceLoader.home(context, current, site) } }
-                .onSuccess {
-                    siteItems = it
-                    siteStatus = LoadStatus.Success
+            runCatching {
+                withContext(Dispatchers.IO) { SourceLoader.homeWithCategories(context, current, site) }
+            }.onSuccess { payload ->
+                home = payload
+                homeStatus = LoadStatus.Success
+                payload.categories.firstOrNull()?.let { first -> loadCategory(site, first) }
+                if (payload.categories.isEmpty()) {
+                    categoryItems = payload.items
+                    statusText = site.name + " · 推荐 " + payload.items.size + " 部"
                 }
-                .onFailure {
-                    siteItems = emptyList()
-                    siteStatus = LoadStatus.Error(it.message ?: it.toString())
-                }
+            }.onFailure {
+                home = null
+                homeStatus = LoadStatus.Error(it.message ?: it.toString())
+                statusText = "站点加载失败"
+            }
         }
     }
 
@@ -127,34 +170,32 @@ fun TvBoxApp() {
             val current = config ?: return@launch
             runCatching {
                 withContext(Dispatchers.IO) { SourceLoader.detail(context, current, site, vodId, vodName) }
+            }.onSuccess {
+                detail = it
+                detailStatus = LoadStatus.Success
+            }.onFailure {
+                detail = null
+                detailStatus = LoadStatus.Error(it.message ?: it.toString())
             }
-                .onSuccess {
-                    detail = it
-                    detailStatus = LoadStatus.Success
-                }
-                .onFailure {
-                    detail = null
-                    detailStatus = LoadStatus.Error(it.message ?: it.toString())
-                }
         }
     }
 
     fun play(site: TvBoxSite, flag: VodFlag, episode: VodEpisode, title: String) {
         scope.launch {
             val current = config ?: return@launch
-            runCatching { withContext(Dispatchers.IO) { SourceLoader.playUrl(context, current, site, flag, episode) } }
-                .onSuccess { url ->
-                    screen = Screen.Player(
-                        siteKey = site.key,
-                        vodId = detail?.id.orEmpty(),
-                        title = title + " · " + flag.name + " · " + episode.name,
-                        url = url,
-                    )
-                }
-                .onFailure { e ->
-                    screen = Screen.Detail(site.key, detail?.id.orEmpty(), detail?.name.orEmpty())
-                    detailStatus = LoadStatus.Error(e.message ?: e.toString())
-                }
+            runCatching {
+                withContext(Dispatchers.IO) { SourceLoader.playUrl(context, current, site, flag, episode) }
+            }.onSuccess { url ->
+                screen = Screen.Player(
+                    siteKey = site.key,
+                    vodId = detail?.id.orEmpty(),
+                    title = title + " · " + flag.name + " · " + episode.name,
+                    url = url,
+                )
+            }.onFailure { e ->
+                screen = Screen.Detail(site.key, detail?.id.orEmpty(), detail?.name.orEmpty())
+                detailStatus = LoadStatus.Error(e.message ?: e.toString())
+            }
         }
     }
 
@@ -187,6 +228,24 @@ fun TvBoxApp() {
         )
     }
 
+    fun doSearch(site: TvBoxSite, keyword: String) {
+        val current = config ?: return
+        if (keyword.isBlank()) return
+        searchStatus = LoadStatus.Loading
+        searchResults = emptyList()
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { SourceLoader.search(context, current, site, keyword) }
+            }.onSuccess {
+                searchResults = it
+                searchStatus = LoadStatus.Success
+            }.onFailure {
+                searchResults = emptyList()
+                searchStatus = LoadStatus.Error(it.message ?: it.toString())
+            }
+        }
+    }
+
     fun installUpdate() {
         val info = updateInfo ?: return
         scope.launch {
@@ -202,12 +261,8 @@ fun TvBoxApp() {
             result.onSuccess { file ->
                 updateProgress = null
                 runCatching { ApkInstaller.install(context, file) }
-                    .onFailure { e ->
-                        updateProgress = "拉起安装器失败：" + (e.message ?: "")
-                    }
-            }.onFailure { e ->
-                updateProgress = "下载失败：" + (e.message ?: "")
-            }
+                    .onFailure { e -> updateProgress = "拉起安装器失败：" + (e.message ?: "") }
+            }.onFailure { e -> updateProgress = "下载失败：" + (e.message ?: "") }
         }
     }
 
@@ -217,143 +272,199 @@ fun TvBoxApp() {
             runCatching {
                 withContext(Dispatchers.IO) { UpdateChecker.check(serverUrl, BuildConfig.VERSION_CODE) }
             }.onSuccess { updateInfo = it }
-                .onFailure { android.util.Log.w("TvBoxUpdate", "check failed: " + it.message) }
         }
         val saved = settings.readConfigUrl()
         configUrl = saved
-        if (saved.isNotBlank()) {
-            loadConfig(saved)
-        } else {
-            // 首次启动没有配置源，直接进设置页引导，而不是停在空首页
+        if (saved.isBlank()) {
             screen = Screen.Settings
+        } else {
+            loadConfig(saved)
+        }
+    }
+
+    // 配置就绪后默认打开第一个 spider（没有 spider 就第一个站点）
+    LaunchedEffect(config) {
+        val cfg = config ?: return@LaunchedEffect
+        if (currentSpider == null) {
+            val default = cfg.sites.firstOrNull { it.type == 3 } ?: cfg.sites.firstOrNull()
+            if (default != null) openHome(default)
         }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-    when (val current = screen) {
-        Screen.Home -> HomeScreen(
-            configUrl = configUrl,
-            status = status,
-            config = config,
-            onOpenSettings = {
-                android.util.Log.d("TvBoxNav", "openSettings clicked")
-                screen = Screen.Settings
-            },
-            onRetry = { scope.launch { loadConfig(configUrl) } },
-            onOpenSite = { site -> openSite(site) },
-            onOpenLive = { live ->
-                val index = config?.lives?.indexOf(live) ?: -1
-                openLive(live, index)
-            },
-        )
+        when (val current = screen) {
+            Screen.Home -> HomeScreen(
+                spiderName = currentSpider?.name ?: "未选择站点",
+                status = homeStatus,
+                categories = home?.categories.orEmpty(),
+                selectedCategoryId = selectedCategoryId,
+                items = categoryItems,
+                statusText = statusText,
+                emptyText = when {
+                    config == null && configStatus is LoadStatus.Error ->
+                        (configStatus as LoadStatus.Error).message
+                    config == null -> "还没有配置源，点右上角「设置」填一个 TVBox 配置地址"
+                    else -> "这个站点没有返回分类"
+                },
+                onPickSpider = { showSpiderPicker = true },
+                onOpenLive = { showLivePicker = true },
+                onSearch = { showSearch = true },
+                onOpenSettings = { screen = Screen.Settings },
+                onSelectCategory = { category ->
+                    currentSpider?.let { site -> scope.launch { loadCategory(site, category) } }
+                },
+                onOpenVod = { item ->
+                    currentSpider?.let { site -> openDetail(site, item.id, item.name) }
+                },
+            )
 
-        Screen.Settings -> SettingsScreen(
-            initialUrl = configUrl,
-            initialServerUrl = serverUrl,
-            status = status,
-            config = config,
-            serverTestResult = serverTestResult,
-            onTest = { server ->
-                if (server.isBlank()) {
-                    serverTestResult = "先填服务器地址，再点测试"
-                } else {
-                    serverTestResult = "正在测试 " + server + " …"
-                    scope.launch {
-                        runCatching {
-                            withContext(Dispatchers.IO) {
-                                UpdateChecker.check(server, BuildConfig.VERSION_CODE)
+            Screen.Settings -> SettingsScreen(
+                initialUrl = configUrl,
+                initialServerUrl = serverUrl,
+                status = configStatus,
+                config = config,
+                serverTestResult = serverTestResult,
+                onTest = { server ->
+                    if (server.isBlank()) {
+                        serverTestResult = "先填服务器地址，再点测试"
+                    } else {
+                        serverTestResult = "正在测试 " + server + " …"
+                        scope.launch {
+                            runCatching {
+                                withContext(Dispatchers.IO) { UpdateChecker.check(server, BuildConfig.VERSION_CODE) }
+                            }.onSuccess { info ->
+                                serverTestResult = if (info == null) {
+                                    "服务器 OK：当前已是最新版本（" + BuildConfig.VERSION_NAME + "）"
+                                } else {
+                                    "服务器 OK：可更新到 " + info.versionName + "（" + info.versionCode + "）"
+                                }
+                            }.onFailure { e ->
+                                serverTestResult = "服务器不可用：" + (e.message ?: e.toString())
                             }
-                        }.onSuccess { info ->
-                            serverTestResult = if (info == null) {
-                                "服务器 OK：当前已是最新版本（" + BuildConfig.VERSION_NAME + "）"
-                            } else {
-                                "服务器 OK：可更新到 " + info.versionName + "（versionCode " + info.versionCode + "）"
-                            }
-                        }.onFailure { e ->
-                            serverTestResult = "服务器不可用：" + (e.message ?: e.toString())
                         }
                     }
-                }
-            },
-            onSave = { url, server ->
-                scope.launch {
-                    settings.saveConfigUrl(url)
-                    settings.saveServerUrl(server)
-                    configUrl = url
-                    serverUrl = server
-                    serverTestResult = null
-                    loadConfig(url)
-                    if (server.isNotBlank()) {
-                        runCatching {
-                            withContext(Dispatchers.IO) { UpdateChecker.check(server, BuildConfig.VERSION_CODE) }
-                        }.onSuccess { updateInfo = it }
-                    }
-                    screen = Screen.Home
-                }
-            },
-            onBack = { screen = Screen.Home },
-        )
-
-        is Screen.Site -> {
-            val site = siteOf(current.siteKey)
-            SiteScreen(
-                siteName = site?.name.orEmpty(),
-                status = siteStatus,
-                items = siteItems,
-                onSelect = { item -> if (site != null) openDetail(site, item.id, item.name) },
-                onRetry = { if (site != null) openSite(site) },
-                onBack = { screen = Screen.Home },
-            )
-        }
-
-        is Screen.Detail -> {
-            val site = siteOf(current.siteKey)
-            DetailScreen(
-                title = detail?.name ?: current.vodId,
-                status = detailStatus,
-                detail = detail,
-                onPlay = { flag, episode ->
-                    if (site != null) play(site, flag, episode, detail?.name ?: "")
                 },
-                onRetry = { if (site != null) openDetail(site, current.vodId, current.vodName) },
-                onBack = { screen = Screen.Site(current.siteKey) },
-            )
-        }
-
-        is Screen.Live -> {
-            val source = config?.lives?.getOrNull(current.sourceIndex)
-            LiveScreen(
-                title = source?.name.orEmpty(),
-                status = liveStatus,
-                playlist = livePlaylist,
-                onPlay = { channel -> playChannel(channel, source) },
-                onRetry = { if (source != null) openLive(source, current.sourceIndex) },
+                onSave = { url, server ->
+                    scope.launch {
+                        settings.saveConfigUrl(url)
+                        settings.saveServerUrl(server)
+                        configUrl = url
+                        serverUrl = server
+                        serverTestResult = null
+                        currentSpider = null
+                        loadConfig(url)
+                        if (server.isNotBlank()) {
+                            runCatching {
+                                withContext(Dispatchers.IO) {
+                                    UpdateChecker.check(server, BuildConfig.VERSION_CODE)
+                                }
+                            }.onSuccess { updateInfo = it }
+                        }
+                        screen = Screen.Home
+                    }
+                },
                 onBack = { screen = Screen.Home },
             )
+
+            Screen.Site -> {
+                val site = currentSpider
+                SiteScreen(
+                    siteName = site?.name.orEmpty(),
+                    status = siteStatus,
+                    items = siteItems,
+                    onSelect = { item -> if (site != null) openDetail(site, item.id, item.name) },
+                    onRetry = { if (site != null) openHome(site) },
+                    onBack = { screen = Screen.Home },
+                )
+            }
+
+            is Screen.Detail -> {
+                val site = siteOf(current.siteKey) ?: currentSpider
+                DetailScreen(
+                    title = detail?.name ?: current.vodId,
+                    status = detailStatus,
+                    detail = detail,
+                    onPlay = { flag, episode ->
+                        if (site != null) play(site, flag, episode, detail?.name ?: "")
+                    },
+                    onRetry = { if (site != null) openDetail(site, current.vodId, current.vodName) },
+                    onBack = { screen = Screen.Home },
+                )
+            }
+
+            is Screen.Live -> {
+                val source = config?.lives?.getOrNull(current.sourceIndex)
+                LiveScreen(
+                    title = source?.name.orEmpty(),
+                    status = liveStatus,
+                    playlist = livePlaylist,
+                    onPlay = { channel -> playChannel(channel, source) },
+                    onRetry = { if (source != null) openLive(source, current.sourceIndex) },
+                    onBack = { screen = Screen.Home },
+                )
+            }
+
+            is Screen.Player -> PlayerScreen(
+                title = current.title,
+                url = current.url,
+                headers = current.headers,
+                onBack = {
+                    screen = if (current.siteKey.isBlank()) {
+                        Screen.Live(current.liveIndex.coerceAtLeast(0))
+                    } else {
+                        Screen.Detail(current.siteKey, current.vodId)
+                    }
+                },
+            )
         }
 
-        is Screen.Player -> PlayerScreen(
-            title = current.title,
-            url = current.url,
-            headers = current.headers,
-            onBack = {
-                screen = if (current.siteKey.isBlank()) {
-                    Screen.Live(current.liveIndex.coerceAtLeast(0))
-                } else {
-                    Screen.Detail(current.siteKey, current.vodId)
-                }
-            },
-        )
-    }
+        if (showSpiderPicker) {
+            SpiderPickerOverlay(
+                sites = config?.sites.orEmpty(),
+                currentKey = currentSpider?.key.orEmpty(),
+                onPick = { site ->
+                    showSpiderPicker = false
+                    openHome(site)
+                },
+                onDismiss = { showSpiderPicker = false },
+            )
+        }
 
-    updateInfo?.let { info ->
-        UpdateOverlay(
-            info = info,
-            progressText = updateProgress,
-            onInstall = { installUpdate() },
-            onRetry = { installUpdate() },
-            onLater = { updateInfo = null },
-        )
-    }
+        if (showLivePicker) {
+            LivePickerOverlay(
+                lives = config?.lives.orEmpty(),
+                onPick = { live, index ->
+                    showLivePicker = false
+                    openLive(live, index)
+                },
+                onDismiss = { showLivePicker = false },
+            )
+        }
+
+        if (showSearch) {
+            SearchOverlay(
+                spiderName = currentSpider?.name ?: "",
+                query = searchQuery,
+                status = searchStatus,
+                results = searchResults,
+                onQueryChange = { searchQuery = it },
+                onSubmit = { currentSpider?.let { site -> doSearch(site, searchQuery) } },
+                onPick = { item ->
+                    showSearch = false
+                    currentSpider?.let { site -> openDetail(site, item.id, item.name) }
+                },
+                onDismiss = { showSearch = false },
+            )
+        }
+
+        updateInfo?.let { info ->
+            UpdateOverlay(
+                info = info,
+                progressText = updateProgress,
+                onInstall = { installUpdate() },
+                onRetry = { installUpdate() },
+                onLater = { updateInfo = null },
+            )
+        }
     }
 }
