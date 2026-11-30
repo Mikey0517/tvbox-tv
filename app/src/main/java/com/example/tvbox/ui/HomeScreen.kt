@@ -81,6 +81,7 @@ fun HomeScreen(
     homeItems: List<VodItem>,
     categoryItems: List<VodItem>,
     recent: List<WatchRecord>,
+    loading: Boolean,
     onPickSpider: () -> Unit,
     onOpenLive: () -> Unit,
     onSearch: () -> Unit,
@@ -173,7 +174,7 @@ fun HomeScreen(
                 contentPadding = PaddingValues(bottom = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (items.isEmpty()) {
+                if (loading || items.isEmpty()) {
                     item("skeleton") { SkeletonGrid() }
                     return@LazyColumn
                 }

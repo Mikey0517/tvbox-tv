@@ -314,6 +314,8 @@ fun TvBoxApp() {
                 homeItems = home?.items.orEmpty(),
                 categoryItems = categoryItems,
                 recent = recent,
+                loading = homeStatus is LoadStatus.Loading ||
+                    (currentSpider != null && home == null && homeStatus !is LoadStatus.Error),
                 onPickSpider = { showSpiderPicker = true },
                 onOpenLive = { showLivePicker = true },
                 onSearch = { showSearch = true },
