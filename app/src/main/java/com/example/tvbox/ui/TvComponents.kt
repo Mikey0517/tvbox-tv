@@ -100,7 +100,7 @@ fun TvChip(
                     selected -> TvBoxColors.SurfaceSelected
                     else -> TvBoxColors.Surface
                 },
-                shape = RoundedCornerShape(if (small) 8.dp else radius),
+                shape = RoundedCornerShape(if (small) 6.dp else radius),
             )
             .padding(
                 horizontal = if (small) 14.dp else 22.dp,

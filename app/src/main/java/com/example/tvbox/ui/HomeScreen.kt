@@ -171,9 +171,9 @@ fun HomeScreen(
                     modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    TvChip(text = "直播", selected = false, requester = liveRequester, onClick = onOpenLive, radius = 10.dp)
-                    TvChip(text = "搜索", selected = false, requester = searchRequester, onClick = onSearch, radius = 10.dp)
-                    TvChip(text = "设置", selected = false, requester = settingsRequester, onClick = onOpenSettings, radius = 10.dp)
+                    TvChip(text = "直播", selected = false, requester = liveRequester, onClick = onOpenLive, radius = 8.dp)
+                    TvChip(text = "搜索", selected = false, requester = searchRequester, onClick = onSearch, radius = 8.dp)
+                    TvChip(text = "设置", selected = false, requester = settingsRequester, onClick = onOpenSettings, radius = 8.dp)
                 }
             }
 
@@ -193,14 +193,14 @@ fun HomeScreen(
                                     text = "重试",
                                     selected = false,
                                     requester = remember { FocusRequester() },
-                                    radius = 10.dp,
+                                    radius = 8.dp,
                                     onClick = onRetry,
                                 )
                                 TvChip(
                                     text = "设置",
                                     selected = false,
                                     requester = remember { FocusRequester() },
-                                    radius = 10.dp,
+                                    radius = 8.dp,
                                     onClick = onOpenSettings,
                                 )
                             }

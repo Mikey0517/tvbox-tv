@@ -33,7 +33,7 @@ object TvBoxColors {
 object TvBoxDimens {
     val ScreenPadding = 20.dp
     val CardRadius = 14.dp
-    val ChipRadius = 999.dp
+    val ChipRadius = 10.dp
     val Gap = 12.dp
 }
 

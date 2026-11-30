@@ -78,7 +78,7 @@ private fun PickerRow(
                     selected -> TvBoxColors.SurfaceSelected
                     else -> Color.Transparent
                 },
-                RoundedCornerShape(8.dp),
+                RoundedCornerShape(6.dp),
             )
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -109,6 +109,7 @@ fun DetailScreen(
     resolvePlay: suspend (VodFlag, VodEpisode) -> String,
     onPlay: (VodFlag, VodEpisode) -> Unit,
     onSwitchSite: (SiteHit) -> Unit,
+    onOpenSitePicker: () -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -130,16 +131,12 @@ fun DetailScreen(
     val previewRequester = remember { FocusRequester() }
     val lineRequesters = remember { mutableMapOf<Int, FocusRequester>() }
     val episodeRequesters = remember { mutableMapOf<Int, FocusRequester>() }
-    val hitRequesters = remember { mutableMapOf<String, FocusRequester>() }
 
     fun lineRequester(index: Int): FocusRequester =
         lineRequesters.getOrPut(index) { FocusRequester() }
 
     fun episodeRequester(index: Int): FocusRequester =
         episodeRequesters.getOrPut(index) { FocusRequester() }
-
-    fun hitRequester(key: String): FocusRequester =
-        hitRequesters.getOrPut(key) { FocusRequester() }
 
     // 解析当前选中剧集的播放地址（预览用）。换线路/换集会重新解析。
     LaunchedEffect(detail?.id, lineIndex, episodeIndex) {
@@ -157,8 +154,8 @@ fun DetailScreen(
     }
 
     val config = LocalConfiguration.current
-    // 16:9 预览框，高度取屏幕 2/5
-    val previewHeight = config.screenHeightDp.dp * 0.4f
+    // 16:9 预览框，高度取屏幕 2/5 再收 1/5（0.4 * 0.8 = 0.32）
+    val previewHeight = config.screenHeightDp.dp * 0.32f
     val previewWidth = previewHeight * 16f / 9f
 
     val synopsis = plainText(detail?.content.orEmpty())
@@ -336,11 +333,12 @@ fun DetailScreen(
                 }
             }
 
-            // 4. 底部悬浮：其它站点的同名资源
+            // 4. 底部悬浮：其它站点的同名资源；一个都没搜到时给「换个站点」入口
             OtherSpidersBar(
                 hits = siteHits,
-                requesterFor = { key -> hitRequester(key) },
+                fallbackRequester = remember { FocusRequester() },
                 onPick = onSwitchSite,
+                onOpenSitePicker = onOpenSitePicker,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
 
@@ -583,33 +581,57 @@ private fun InlinePlayer(
     PlayerSurface(player = player, modifier = modifier)
 }
 
-/** 底部悬浮条：其它站点里有这部片就能一键切过去（不加标题，省空间）。 */
+/**
+ * 底部悬浮条：其它站点里有这部片就能一键切过去。
+ * 一部都没搜到时也要留入口 —— 给一个「换个站点」按钮打开站点列表，
+ * 否则这个功能在某些源上等于不存在。
+ */
 @Composable
 private fun OtherSpidersBar(
     hits: List<SiteHit>,
-    requesterFor: (String) -> FocusRequester,
+    fallbackRequester: FocusRequester,
     onPick: (SiteHit) -> Unit,
+    onOpenSitePicker: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (hits.isEmpty()) return
+    val requesters = remember { mutableMapOf<String, FocusRequester>() }
 
     Box(modifier = modifier.fillMaxWidth().padding(horizontal = TvBoxDimens.ScreenPadding, vertical = 10.dp)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(TvBoxColors.BackgroundElevated.copy(alpha = 0.96f), RoundedCornerShape(12.dp))
+                .background(TvBoxColors.BackgroundElevated.copy(alpha = 0.96f), RoundedCornerShape(10.dp))
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                itemsIndexed(items = hits, key = { _, hit -> hit.siteKey }) { _, hit ->
-                    TvChip(
-                        text = hit.siteName,
-                        selected = false,
-                        requester = requesterFor(hit.siteKey),
-                        small = true,
-                        onClick = { onPick(hit) },
-                    )
+            if (hits.isEmpty()) {
+                TvChip(
+                    text = "换个站点看",
+                    selected = false,
+                    requester = fallbackRequester,
+                    small = true,
+                    onClick = onOpenSitePicker,
+                )
+            } else {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    itemsIndexed(items = hits, key = { _, hit -> hit.siteKey }) { _, hit ->
+                        TvChip(
+                            text = hit.siteName,
+                            selected = false,
+                            requester = requesters.getOrPut(hit.siteKey) { FocusRequester() },
+                            small = true,
+                            onClick = { onPick(hit) },
+                        )
+                    }
+                    item(key = "picker") {
+                        TvChip(
+                            text = "更多站点",
+                            selected = false,
+                            requester = fallbackRequester,
+                            small = true,
+                            onClick = onOpenSitePicker,
+                        )
+                    }
                 }
             }
         }
