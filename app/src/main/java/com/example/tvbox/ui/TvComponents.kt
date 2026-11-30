@@ -56,6 +56,7 @@ fun TvChip(
     modifier: Modifier = Modifier,
     onMoveDown: (() -> Unit)? = null,
     onFocused: () -> Unit = {},
+    small: Boolean = false,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
@@ -98,7 +99,7 @@ fun TvChip(
                     selected -> TvBoxColors.SurfaceSelected
                     else -> TvBoxColors.Surface
                 },
-                shape = RoundedCornerShape(TvBoxDimens.ChipRadius),
+                shape = RoundedCornerShape(if (small) 8.dp else TvBoxDimens.ChipRadius),
             )
             .border(
                 width = if (focused) 2.dp else 1.dp,
@@ -107,13 +108,16 @@ fun TvChip(
                     selected -> TvBoxColors.AccentSoft
                     else -> TvBoxColors.Border
                 },
-                shape = RoundedCornerShape(TvBoxDimens.ChipRadius),
+                shape = RoundedCornerShape(if (small) 8.dp else TvBoxDimens.ChipRadius),
             )
-            .padding(horizontal = 22.dp, vertical = 12.dp),
+            .padding(
+                horizontal = if (small) 14.dp else 22.dp,
+                vertical = if (small) 8.dp else 12.dp,
+            ),
     ) {
         Text(
             text = text,
-            fontSize = 17.sp,
+            fontSize = if (small) 14.sp else 17.sp,
             fontWeight = if (selected || focused) FontWeight.SemiBold else FontWeight.Normal,
             color = when {
                 focused -> TvBoxColors.TextPrimary

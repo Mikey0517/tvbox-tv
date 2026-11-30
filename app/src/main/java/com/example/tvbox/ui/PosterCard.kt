@@ -50,13 +50,10 @@ fun PosterCard(
     item: VodItem,
     requester: FocusRequester,
     onClick: () -> Unit,
-    onFocused: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
-
-    LaunchedEffect(focused) { if (focused) onFocused() }
 
     Box(
         modifier = modifier

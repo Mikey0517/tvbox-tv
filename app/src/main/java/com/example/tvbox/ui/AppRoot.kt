@@ -25,6 +25,8 @@ import com.example.tvbox.data.VodDetail
 import com.example.tvbox.data.VodEpisode
 import com.example.tvbox.data.VodFlag
 import com.example.tvbox.data.VodItem
+import com.example.tvbox.data.WatchHistoryStore
+import com.example.tvbox.data.WatchRecord
 import com.example.tvbox.net.ApkInstaller
 import com.example.tvbox.net.Http
 import com.example.tvbox.net.UpdateChecker
@@ -64,6 +66,7 @@ private sealed interface Screen {
 fun TvBoxApp() {
     val context = LocalContext.current
     val settings = remember { SettingsStore(context.applicationContext) }
+    val watchStore = remember { WatchHistoryStore(context.applicationContext) }
     val scope = rememberCoroutineScope()
 
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
@@ -79,9 +82,10 @@ fun TvBoxApp() {
     var currentSpider by remember { mutableStateOf<TvBoxSite?>(null) }
     var home by remember { mutableStateOf<SiteHome?>(null) }
     var homeStatus by remember { mutableStateOf<LoadStatus>(LoadStatus.Idle) }
-    var selectedCategoryId by remember { mutableStateOf("") }
+    var selectedCategoryId by remember { mutableStateOf(HOME_TAB_ID) }
     var categoryItems by remember { mutableStateOf<List<VodItem>>(emptyList()) }
     var statusText by remember { mutableStateOf("") }
+    var recent by remember { mutableStateOf<List<WatchRecord>>(emptyList()) }
 
     // 弹窗状态
     var showSpiderPicker by remember { mutableStateOf(false) }
@@ -140,7 +144,7 @@ fun TvBoxApp() {
         currentSpider = site
         home = null
         homeStatus = LoadStatus.Loading
-        selectedCategoryId = ""
+        selectedCategoryId = HOME_TAB_ID
         categoryItems = emptyList()
         statusText = "正在加载 " + site.name + " …"
         scope.launch {
@@ -149,11 +153,7 @@ fun TvBoxApp() {
             }.onSuccess { payload ->
                 home = payload
                 homeStatus = LoadStatus.Success
-                payload.categories.firstOrNull()?.let { first -> loadCategory(site, first) }
-                if (payload.categories.isEmpty()) {
-                    categoryItems = payload.items
-                    statusText = site.name + " · 推荐 " + payload.items.size + " 部"
-                }
+                statusText = ""
             }.onFailure {
                 home = null
                 homeStatus = LoadStatus.Error(it.message ?: it.toString())
@@ -186,6 +186,19 @@ fun TvBoxApp() {
             runCatching {
                 withContext(Dispatchers.IO) { SourceLoader.playUrl(context, current, site, flag, episode) }
             }.onSuccess { url ->
+                runCatching {
+                    watchStore.record(
+                        WatchRecord(
+                            siteKey = site.key,
+                            vodId = detail?.id.orEmpty(),
+                            name = detail?.name ?: title,
+                            pic = detail?.pic.orEmpty(),
+                            episode = flag.name + " · " + episode.name,
+                            at = System.currentTimeMillis(),
+                        ),
+                    )
+                }
+                recent = watchStore.recent()
                 screen = Screen.Player(
                     siteKey = site.key,
                     vodId = detail?.id.orEmpty(),
@@ -267,6 +280,7 @@ fun TvBoxApp() {
     }
 
     LaunchedEffect(Unit) {
+        recent = watchStore.recent()
         serverUrl = settings.readServerUrl()
         if (serverUrl.isNotBlank()) {
             runCatching {
@@ -294,27 +308,27 @@ fun TvBoxApp() {
     Box(modifier = Modifier.fillMaxSize()) {
         when (val current = screen) {
             Screen.Home -> HomeScreen(
-                spiderName = currentSpider?.name ?: "未选择站点",
-                status = homeStatus,
+                spiderName = currentSpider?.name ?: "",
                 categories = home?.categories.orEmpty(),
                 selectedCategoryId = selectedCategoryId,
-                items = categoryItems,
-                statusText = statusText,
-                emptyText = when {
-                    config == null && configStatus is LoadStatus.Error ->
-                        (configStatus as LoadStatus.Error).message
-                    config == null -> "还没有配置源，点右上角「设置」填一个 TVBox 配置地址"
-                    else -> "这个站点没有返回分类"
-                },
+                homeItems = home?.items.orEmpty(),
+                categoryItems = categoryItems,
+                recent = recent,
                 onPickSpider = { showSpiderPicker = true },
                 onOpenLive = { showLivePicker = true },
                 onSearch = { showSearch = true },
                 onOpenSettings = { screen = Screen.Settings },
                 onSelectCategory = { category ->
-                    currentSpider?.let { site -> scope.launch { loadCategory(site, category) } }
+                    if (category.typeId == HOME_TAB_ID) {
+                        selectedCategoryId = HOME_TAB_ID
+                    } else {
+                        currentSpider?.let { site -> scope.launch { loadCategory(site, category) } }
+                    }
                 },
-                onOpenVod = { item ->
-                    currentSpider?.let { site -> openDetail(site, item.id, item.name) }
+                onOpenVod = { item -> currentSpider?.let { site -> openDetail(site, item.id, item.name) } },
+                onOpenRecent = { record ->
+                    val site = config?.sites?.firstOrNull { it.key == record.siteKey } ?: currentSpider
+                    if (site != null) openDetail(site, record.vodId, record.name)
                 },
             )
 
@@ -433,6 +447,7 @@ fun TvBoxApp() {
         if (showLivePicker) {
             LivePickerOverlay(
                 lives = config?.lives.orEmpty(),
+                currentIndex = -1,
                 onPick = { live, index ->
                     showLivePicker = false
                     openLive(live, index)
@@ -443,7 +458,6 @@ fun TvBoxApp() {
 
         if (showSearch) {
             SearchOverlay(
-                spiderName = currentSpider?.name ?: "",
                 query = searchQuery,
                 status = searchStatus,
                 results = searchResults,
