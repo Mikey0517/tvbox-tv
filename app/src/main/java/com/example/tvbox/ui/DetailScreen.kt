@@ -109,7 +109,6 @@ fun DetailScreen(
     resolvePlay: suspend (VodFlag, VodEpisode) -> String,
     onPlay: (VodFlag, VodEpisode) -> Unit,
     onSwitchSite: (SiteHit) -> Unit,
-    onOpenSitePicker: () -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -327,20 +326,18 @@ fun DetailScreen(
                                 }
                             },
                         )
+                        Spacer(Modifier.height(6.dp))
                     }
                 } else {
                     Spacer(Modifier.weight(1f))
                 }
-            }
 
-            // 4. 底部悬浮：其它站点的同名资源；一个都没搜到时给「换个站点」入口
-            OtherSpidersBar(
-                hits = siteHits,
-                fallbackRequester = remember { FocusRequester() },
-                onPick = onSwitchSite,
-                onOpenSitePicker = onOpenSitePicker,
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
+                // 4. 底部：只列「确实有这部片」的站点，横向排开，不加框（放在布局里，不压住集数）
+                OtherSpidersBar(
+                    hits = siteHits,
+                    onPick = onSwitchSite,
+                )
+            }
 
             if (showSynopsis) {
                 SynopsisOverlay(
@@ -582,58 +579,33 @@ private fun InlinePlayer(
 }
 
 /**
- * 底部悬浮条：其它站点里有这部片就能一键切过去。
- * 一部都没搜到时也要留入口 —— 给一个「换个站点」按钮打开站点列表，
- * 否则这个功能在某些源上等于不存在。
+ * 底部悬浮条：只列「搜到了这部片」的站点，横向排开，不套外框。
+ * 一个都没有就整条不出现（没这部片的站点列出来没有意义）。
  */
 @Composable
 private fun OtherSpidersBar(
     hits: List<SiteHit>,
-    fallbackRequester: FocusRequester,
     onPick: (SiteHit) -> Unit,
-    onOpenSitePicker: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (hits.isEmpty()) return
+
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
 
-    Box(modifier = modifier.fillMaxWidth().padding(horizontal = TvBoxDimens.ScreenPadding, vertical = 10.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(TvBoxColors.BackgroundElevated.copy(alpha = 0.96f), RoundedCornerShape(10.dp))
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (hits.isEmpty()) {
-                TvChip(
-                    text = "换个站点看",
-                    selected = false,
-                    requester = fallbackRequester,
-                    small = true,
-                    onClick = onOpenSitePicker,
-                )
-            } else {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    itemsIndexed(items = hits, key = { _, hit -> hit.siteKey }) { _, hit ->
-                        TvChip(
-                            text = hit.siteName,
-                            selected = false,
-                            requester = requesters.getOrPut(hit.siteKey) { FocusRequester() },
-                            small = true,
-                            onClick = { onPick(hit) },
-                        )
-                    }
-                    item(key = "picker") {
-                        TvChip(
-                            text = "更多站点",
-                            selected = false,
-                            requester = fallbackRequester,
-                            small = true,
-                            onClick = onOpenSitePicker,
-                        )
-                    }
-                }
-            }
+    LazyRow(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        itemsIndexed(items = hits, key = { _, hit -> hit.siteKey }) { _, hit ->
+            TvChip(
+                text = hit.siteName,
+                selected = false,
+                requester = requesters.getOrPut(hit.siteKey) { FocusRequester() },
+                small = true,
+                onClick = { onPick(hit) },
+            )
         }
     }
 }

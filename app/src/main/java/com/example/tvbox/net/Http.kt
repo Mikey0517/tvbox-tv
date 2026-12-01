@@ -106,6 +106,8 @@ object Http {
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
                     val snippet = runCatching { response.body.string().take(200) }.getOrDefault("")
+                    // 4xx/5xx 必须把 URL 打出来：不然只看到 "HTTP 400" 根本不知道是哪个参数错了
+                    android.util.Log.e("TvBoxHttp", url + " -> HTTP " + response.code + " " + snippet.take(160))
                     throw HttpException(response.code, snippet)
                 }
                 return reader(response.body)

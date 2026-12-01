@@ -103,8 +103,6 @@ fun TvBoxApp() {
     var detailStatus by remember { mutableStateOf<LoadStatus>(LoadStatus.Idle) }
     // 详情页底部「其它站点」：跨 spider 搜同名资源
     var siteHits by remember { mutableStateOf<List<SiteHit>>(emptyList()) }
-    // 详情页底部「换个站点」打开的站点列表
-    var showDetailSites by remember { mutableStateOf(false) }
     var hitsLoading by remember { mutableStateOf(false) }
     var livePlaylist by remember { mutableStateOf<LivePlaylist?>(null) }
     var liveStatus by remember { mutableStateOf<LoadStatus>(LoadStatus.Idle) }
@@ -312,29 +310,6 @@ fun TvBoxApp() {
         }
     }
 
-    /** 在指定站点按片名搜一遍，搜到就直接打开它的详情页。 */
-    suspend fun switchSiteByTitle(site: TvBoxSite, title: String) {
-        val cfg = config ?: return
-        if (title.isBlank()) {
-            openDetail(site, "", "")
-            return
-        }
-        toast("正在「" + site.name + "」找「" + title + "」…")
-        val hit = withContext(Dispatchers.IO) {
-            runCatching {
-                kotlinx.coroutines.withTimeout(15_000) { SourceLoader.search(context, cfg, site, title) }
-            }.getOrNull()
-        }?.let { results ->
-            results.firstOrNull { it.name.trim() == title.trim() }
-                ?: results.firstOrNull { sameName(it.name, title) }
-        }
-        if (hit != null) {
-            openDetail(site, hit.id, hit.name)
-        } else {
-            toast("「" + site.name + "」里没搜到这部片")
-        }
-    }
-
     fun installUpdate() {
         val info = updateInfo ?: return
         scope.launch {
@@ -394,8 +369,11 @@ fun TvBoxApp() {
                 homeItems = home?.items.orEmpty(),
                 categoryItems = categoryItems,
                 recent = recent,
-                loading = homeStatus is LoadStatus.Loading ||
-                    (currentSpider != null && home == null && homeStatus !is LoadStatus.Error),
+                // 冷启动时 config 还没回来也算 loading：否则站点名/分类会先闪一段空白或空提示
+                loading = configStatus is LoadStatus.Loading ||
+                    (config == null && configStatus !is LoadStatus.Error) ||
+                    homeStatus is LoadStatus.Loading ||
+                    (config != null && (currentSpider == null || (home == null && homeStatus !is LoadStatus.Error))),
                 errorText = when {
                     configStatus is LoadStatus.Error -> (configStatus as LoadStatus.Error).message
                     homeStatus is LoadStatus.Error -> (homeStatus as LoadStatus.Error).message
@@ -425,8 +403,14 @@ fun TvBoxApp() {
                 },
                 onOpenVod = { item -> currentSpider?.let { site -> openDetail(site, item.id, item.name) } },
                 onOpenRecent = { record ->
-                    val site = config?.sites?.firstOrNull { it.key == record.siteKey } ?: currentSpider
-                    if (site != null) openDetail(site, record.vodId, record.name)
+                    // 记录里的站点可能已经不在当前配置里；这时拿它的 vodId 去别的站点查只会 400，
+                    // 直接提示，不瞎猜
+                    val site = config?.sites?.firstOrNull { it.key == record.siteKey }
+                    if (site != null) {
+                        openDetail(site, record.vodId, record.name)
+                    } else {
+                        toast("「" + record.name + "」来自别的配置源，用搜索重新找一次吧")
+                    }
                 },
             )
 
@@ -511,7 +495,7 @@ fun TvBoxApp() {
                     // CMS 站点（type 1）搜索又快又准，先试 6 个；spider 站点（type 3）搜索大多返回空
                     // 而且一个就要 6~10 秒，只额外试 2 个。每个请求都设超时，绝不拖住详情页。
                     val cms = cfg.sites.filter { it.key != current.siteKey && it.type == 1 }.take(6)
-                    val spiders = cfg.sites.filter { it.key != current.siteKey && it.type == 3 }.take(2)
+                    val spiders = cfg.sites.filter { it.key != current.siteKey && it.type == 3 }.take(4)
                     val candidates = cms + spiders
                     if (candidates.isEmpty()) return@LaunchedEffect
                     hitsLoading = true
@@ -553,7 +537,6 @@ fun TvBoxApp() {
                     onSwitchSite = { hit ->
                         siteOf(hit.siteKey)?.let { openDetail(it, hit.vodId, hit.vodName) }
                     },
-                    onOpenSitePicker = { showDetailSites = true },
                     onRetry = { if (site != null) openDetail(site, current.vodId, current.vodName) },
                     onBack = { screen = Screen.Home },
                 )
@@ -596,20 +579,6 @@ fun TvBoxApp() {
                     openHome(site)
                 },
                 onDismiss = { showSpiderPicker = false },
-            )
-        }
-
-        val detailScreen = screen as? Screen.Detail
-        if (showDetailSites && detailScreen != null) {
-            SpiderPickerOverlay(
-                sites = config?.sites.orEmpty(),
-                currentKey = detailScreen.siteKey,
-                onPick = { picked ->
-                    showDetailSites = false
-                    val name = detail?.name?.takeIf { it.isNotBlank() } ?: detailScreen.vodName
-                    scope.launch { switchSiteByTitle(picked, name) }
-                },
-                onDismiss = { showDetailSites = false },
             )
         }
 

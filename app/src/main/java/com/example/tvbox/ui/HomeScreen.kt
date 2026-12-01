@@ -35,7 +35,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -139,11 +141,16 @@ fun HomeScreen(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SpiderTitle(
-                        name = spiderName,
-                        requester = spiderRequester,
-                        onClick = onPickSpider,
-                    )
+                    // 站点名没回来之前先给占位块，不要空一块
+                    if (spiderName.isBlank() && loading) {
+                        SkeletonBox(width = 148.dp, height = 18.dp, radius = 6.dp)
+                    } else {
+                        SpiderTitle(
+                            name = spiderName.ifBlank { "选择站点" },
+                            requester = spiderRequester,
+                            onClick = onPickSpider,
+                        )
+                    }
                     Spacer(Modifier.weight(1f))
                     Clock()
                 }
@@ -155,14 +162,21 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(vertical = 6.dp),
             ) {
-                items(items = tabs, key = { it.typeId }) { category ->
-                    TvChip(
-                        text = category.name,
-                        selected = category.typeId == selectedCategoryId,
-                        requester = categoryRequesters.getOrPut(category.typeId) { FocusRequester() },
-                        onClick = { onSelectCategory(category) },
-                        small = true,
-                    )
+                if (tabs.size <= 1 && loading) {
+                    // 分类还没回来：按 CategoryChipSkeletonWidths 呼吸占位
+                    itemsIndexed(items = categorySkeletonWidths) { index, width ->
+                        SkeletonBox(width = width, height = 30.dp, radius = 6.dp)
+                    }
+                } else {
+                    items(items = tabs, key = { it.typeId }) { category ->
+                        TvChip(
+                            text = category.name,
+                            selected = category.typeId == selectedCategoryId,
+                            requester = categoryRequesters.getOrPut(category.typeId) { FocusRequester() },
+                            onClick = { onSelectCategory(category) },
+                            small = true,
+                        )
+                    }
                 }
             }
 
@@ -306,6 +320,29 @@ private fun nowText(): String {
         "%02d:%02d",
         calendar.get(java.util.Calendar.HOUR_OF_DAY),
         calendar.get(java.util.Calendar.MINUTE),
+    )
+}
+
+/** 分类条占位宽度（按常见分类名字长度凑的，视觉上不整齐划一）。 */
+private val categorySkeletonWidths = listOf(56.dp, 72.dp, 56.dp, 64.dp, 56.dp, 72.dp)
+
+/** 通用骨架块：呼吸动画，尺寸自己给。 */
+@Composable
+private fun SkeletonBox(width: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.unit.Dp, radius: androidx.compose.ui.unit.Dp) {
+    val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "skeleton-box")
+    val alpha by transition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 0.55f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(900),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+        ),
+        label = "skeleton-box-alpha",
+    )
+    Box(
+        modifier = Modifier
+            .size(width = width, height = height)
+            .background(TvBoxColors.Surface.copy(alpha = alpha), RoundedCornerShape(radius)),
     )
 }
 
