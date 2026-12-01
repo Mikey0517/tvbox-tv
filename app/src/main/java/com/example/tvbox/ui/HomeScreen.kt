@@ -199,51 +199,19 @@ fun HomeScreen(
                 contentPadding = PaddingValues(bottom = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (errorText != null) {
-                    // 配置拉不到 / 站点挂了：不能一直挂着骨架，要让用户能重试或去设置
-                    item("error") {
-                        Column(Modifier.padding(top = 40.dp)) {
-                            TvStateMessage(errorText, color = TvBoxColors.Error)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TvChip(
-                                    text = "重试",
-                                    selected = false,
-                                    requester = remember { FocusRequester() },
-                                    radius = 8.dp,
-                                    onClick = onRetry,
-                                )
-                                TvChip(
-                                    text = "设置",
-                                    selected = false,
-                                    requester = remember { FocusRequester() },
-                                    radius = 8.dp,
-                                    onClick = onOpenSettings,
-                                )
-                            }
-                        }
-                    }
-                    return@LazyColumn
-                }
-                if (loading) {
-                    item("skeleton") { SkeletonGrid() }
-                    return@LazyColumn
-                }
-                if (items.isEmpty()) {
-                    // 有的站点（豆瓣推荐这类）首页本来就没有推荐内容，只有分类
-                    item("empty") {
-                        TvStateMessage(
-                            if (isHome) "这个站点首页没有推荐内容，点上面的分类看看" else "这个分类没有内容",
-                            Modifier.padding(top = 40.dp),
-                        )
-                    }
-                    return@LazyColumn
-                }
+                // 最近观看是跨站点的历史，切 spider 也要在：只有换配置源时才可能没有
                 if (isHome) {
-                    // 最近观看：横滑
-                    if (recent.isNotEmpty()) {
-                        item("recent") {
-                            Column {
-                                SectionLabel("最近观看")
+                    item("recent") {
+                        Column {
+                            SectionLabel("最近观看")
+                            if (recent.isEmpty()) {
+                                Text(
+                                    text = "看过的片子会出现在这里",
+                                    fontSize = 13.sp,
+                                    color = TvBoxColors.TextMuted,
+                                    modifier = Modifier.padding(bottom = 6.dp),
+                                )
+                            } else {
                                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     items(items = recent, key = { it.siteKey + it.vodId }) { record ->
                                         PosterCard(
@@ -265,13 +233,59 @@ fun HomeScreen(
                             }
                         }
                     }
+                }
 
-                    if (homeItems.isNotEmpty()) {
-                        item("update-label") { SectionLabel("更新推荐") }
-                        val rows = homeItems.chunked(6)
-                        items(items = rows, key = { row -> "home-" + row.first().id }) { row ->
-                            PosterRow(row = row, cardWidth = cardWidth, requesters = posterRequesters, onOpenVod = onOpenVod)
+                // 「更新推荐」这个标题一直在：加载中下面是骨架，空就一句提示
+                if (isHome) {
+                    item("update-label") { SectionLabel("更新推荐") }
+                }
+
+                if (errorText != null) {
+                    // 配置拉不到 / 站点挂了：不能一直挂着骨架，要让用户能重试或去设置
+                    item("error") {
+                        Column(Modifier.padding(top = 24.dp)) {
+                            TvStateMessage(errorText, color = TvBoxColors.Error)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TvChip(
+                                    text = "重试",
+                                    selected = false,
+                                    requester = remember { FocusRequester() },
+                                    radius = 8.dp,
+                                    onClick = onRetry,
+                                )
+                                TvChip(
+                                    text = "设置",
+                                    selected = false,
+                                    requester = remember { FocusRequester() },
+                                    radius = 8.dp,
+                                    onClick = onOpenSettings,
+                                )
+                            }
                         }
+                    }
+                    return@LazyColumn
+                }
+
+                if (loading) {
+                    item("skeleton") { SkeletonGrid() }
+                    return@LazyColumn
+                }
+
+                if (items.isEmpty()) {
+                    // 有的站点（豆瓣推荐这类）首页本来就没有推荐内容，只有分类
+                    item("empty") {
+                        TvStateMessage(
+                            if (isHome) "这个站点首页没有推荐内容，点上面的分类看看" else "这个分类没有内容",
+                            Modifier.padding(top = 24.dp),
+                        )
+                    }
+                    return@LazyColumn
+                }
+
+                if (isHome) {
+                    val rows = homeItems.chunked(6)
+                    items(items = rows, key = { row -> "home-" + row.first().id }) { row ->
+                        PosterRow(row = row, cardWidth = cardWidth, requesters = posterRequesters, onOpenVod = onOpenVod)
                     }
                 } else {
                     val rows = items.chunked(6)

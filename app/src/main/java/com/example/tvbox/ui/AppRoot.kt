@@ -59,6 +59,9 @@ private sealed interface Screen {
         val url: String,
         val headers: Map<String, String> = emptyMap(),
         val liveIndex: Int = -1,
+        val flagName: String = "",
+        val episodes: List<VodEpisode> = emptyList(),
+        val episodeIndex: Int = -1,
     ) : Screen
     data class Live(val sourceIndex: Int) : Screen
 }
@@ -255,6 +258,9 @@ fun TvBoxApp() {
                     title = title + " · " + flag.name + " · " + episode.name,
                     url = parsed.url,
                     headers = parsed.headers,
+                    flagName = flag.name,
+                    episodes = flag.episodes,
+                    episodeIndex = flag.episodes.indexOfFirst { it.url == episode.url && it.name == episode.name },
                 )
             }.onFailure { e ->
                 screen = Screen.Detail(site.key, detail?.id.orEmpty(), detail?.name.orEmpty())
@@ -558,6 +564,30 @@ fun TvBoxApp() {
                 title = current.title,
                 url = current.url,
                 headers = current.headers,
+                episodes = current.episodes,
+                episodeIndex = current.episodeIndex,
+                resolvePlay = { episode ->
+                    val target = siteOf(current.siteKey) ?: currentSpider
+                        ?: throw IllegalStateException("站点已失效，返回详情页重进")
+                    val flag = detail?.flags?.firstOrNull { it.name == current.flagName }
+                        ?: throw IllegalStateException("线路已不存在：" + current.flagName)
+                    val resolved = playUrlFor(target, flag, episode)
+                    val parsed = splitUrlHeaders(resolved)
+                    runCatching {
+                        watchStore.record(
+                            WatchRecord(
+                                siteKey = target.key,
+                                vodId = detail?.id.orEmpty(),
+                                name = detail?.name.orEmpty(),
+                                pic = detail?.pic.orEmpty(),
+                                episode = flag.name + " · " + episode.name,
+                                at = System.currentTimeMillis(),
+                            ),
+                        )
+                        recent = watchStore.recent()
+                    }
+                    PlaybackSource(parsed.url, parsed.headers)
+                },
                 onBack = {
                     screen = if (current.siteKey.isBlank()) {
                         Screen.Live(current.liveIndex.coerceAtLeast(0))
