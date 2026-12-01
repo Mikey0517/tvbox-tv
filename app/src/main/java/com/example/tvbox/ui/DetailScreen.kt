@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -543,7 +544,8 @@ private fun PreviewBox(
             poster.isNotBlank() -> AsyncImage(
                 model = poster,
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
+                // 原始比例：留边也不裁切
+                contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -597,6 +599,8 @@ private fun InlinePlayer(
     }
 
     var buffering by remember { mutableStateOf(true) }
+    // 缩略播放按视频原始比例摆放（不裁切、不拉伸）
+    var videoAspect by remember { androidx.compose.runtime.mutableFloatStateOf(16f / 9f) }
     val speedKb = rememberNetworkSpeedKb(active = buffering)
 
     DisposableEffect(player) {
@@ -607,6 +611,12 @@ private fun InlinePlayer(
 
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 buffering = false
+            }
+
+            override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+                if (videoSize.width > 0 && videoSize.height > 0) {
+                    videoAspect = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+                }
             }
         }
         player.addListener(listener)
@@ -624,8 +634,8 @@ private fun InlinePlayer(
         }
     }
 
-    Box(modifier = modifier) {
-        PlayerSurface(player = player, modifier = Modifier.fillMaxSize())
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        PlayerSurface(player = player, modifier = Modifier.aspectRatio(videoAspect))
         // 缓冲中在画面中央显示网速；有画面了就只剩画面，不糊东西上去
         if (buffering) {
             Column(

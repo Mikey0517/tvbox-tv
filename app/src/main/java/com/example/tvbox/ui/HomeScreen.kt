@@ -136,7 +136,12 @@ fun HomeScreen(
                     bottom = 10.dp,
                 ),
         ) {
-            AnimatedVisibility(visible = !collapsed, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+            // 只有「首页」才显示站点名 + 时钟；切到其它分类时整块收起，给内容腾地方
+            AnimatedVisibility(
+                visible = !collapsed && isHome,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -182,7 +187,11 @@ fun HomeScreen(
                 }
             }
 
-            AnimatedVisibility(visible = !collapsed, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+            AnimatedVisibility(
+                visible = !collapsed && isHome,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
