@@ -93,6 +93,8 @@ data class PlaybackSource(
 private data class PlayerAction(
     val text: String,
     val enabled: Boolean,
+    // onClick 必须放最后：调用处大量用尾随 lambda
+    val marked: Boolean = false,
     val onClick: () -> Unit,
 )
 
@@ -578,18 +580,28 @@ fun PlayerScreen(
                     PlayerAction("字幕", true) { trackDialog = C.TRACK_TYPE_TEXT },
                     PlayerAction("音轨", true) { trackDialog = C.TRACK_TYPE_AUDIO },
                     PlayerAction("视轨", true) { trackDialog = C.TRACK_TYPE_VIDEO },
-                    PlayerAction(markLabel("片头", introMs), true) {
-                        val at = runCatching { player.currentPosition }.getOrDefault(0L)
-                        introMs = at
-                        scope.launch { markStore.save(markKey, PlayMarks(introMs, outroMs)) }
-                        Toast.makeText(context, "片头记为 " + formatTime(at) + "，以后每集从这儿播", Toast.LENGTH_SHORT).show()
-                    },
-                    PlayerAction(markLabel("片尾", outroMs), true) {
-                        val at = runCatching { player.currentPosition }.getOrDefault(0L)
-                        outroMs = at
-                        scope.launch { markStore.save(markKey, PlayMarks(introMs, outroMs)) }
-                        Toast.makeText(context, "片尾记为 " + formatTime(at) + "，播到这儿自动下一集", Toast.LENGTH_SHORT).show()
-                    },
+                    PlayerAction(
+                        text = markLabel("片头", introMs),
+                        enabled = true,
+                        marked = introMs > 0,
+                        onClick = {
+                            val at = runCatching { player.currentPosition }.getOrDefault(0L)
+                            introMs = at
+                            scope.launch { markStore.save(markKey, PlayMarks(introMs, outroMs)) }
+                            Toast.makeText(context, "片头记为 " + formatTime(at) + "，以后每集从这儿播", Toast.LENGTH_SHORT).show()
+                        },
+                    ),
+                    PlayerAction(
+                        text = markLabel("片尾", outroMs),
+                        enabled = true,
+                        marked = outroMs > 0,
+                        onClick = {
+                            val at = runCatching { player.currentPosition }.getOrDefault(0L)
+                            outroMs = at
+                            scope.launch { markStore.save(markKey, PlayMarks(introMs, outroMs)) }
+                            Toast.makeText(context, "片尾记为 " + formatTime(at) + "，播到这儿自动下一集", Toast.LENGTH_SHORT).show()
+                        },
+                    ),
                     PlayerAction(if (repeatOne) "循环中" else "循环", true) {
                         repeatOne = !repeatOne
                         Toast.makeText(context, if (repeatOne) "单集循环：开" else "单集循环：关", Toast.LENGTH_SHORT).show()
@@ -608,6 +620,7 @@ fun PlayerScreen(
                             onClick = action.onClick,
                             onMoveDown = { scope.launch { requestFocusWhenReady(rootRequester) } },
                             requester = if (index == firstEnabled) firstActionRequester else null,
+                            marked = action.marked,
                         )
                     }
                 }
@@ -678,6 +691,8 @@ private fun PlayerActionChip(
     onClick: () -> Unit,
     onMoveDown: () -> Unit,
     requester: FocusRequester? = null,
+    /** 片头/片尾记过时间时标橙，和普通按钮区分开。 */
+    marked: Boolean = false,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
@@ -713,6 +728,8 @@ private fun PlayerActionChip(
             .background(
                 when {
                     !enabled -> Color(0x333A3E45)
+                    marked && focused -> Color(0xFFFF9A4D)
+                    marked -> Color(0xE6EF7D2A)
                     focused -> TvBoxColors.Accent
                     else -> Color(0xCC3A3E45)
                 },
@@ -1007,9 +1024,9 @@ private fun formatTime(ms: Long): String {
     }
 }
 
-/** 片头/片尾按钮文案：记过时间就把时间带上。 */
+/** 片头/片尾按钮文案：记过时间就只显示时间（按钮同时变橙色）。 */
 private fun markLabel(base: String, ms: Long): String =
-    if (ms > 0) base + " " + formatTime(ms) else base
+    if (ms > 0) formatTime(ms) else base
 
 /** 右上角时钟：每 10 秒刷一次就够了。 */
 @Composable
