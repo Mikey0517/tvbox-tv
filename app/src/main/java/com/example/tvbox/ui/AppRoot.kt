@@ -571,6 +571,11 @@ fun TvBoxApp() {
                 headers = current.headers,
                 episodes = current.episodes,
                 episodeIndex = current.episodeIndex,
+                // 片头/片尾按「这部片」存，所有集数共用
+                markKey = current.siteKey + "|" + current.vodId,
+                baseTitle = listOf(detail?.name.orEmpty(), current.flagName)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · "),
                 resolvePlay = { episode ->
                     val target = siteOf(current.siteKey) ?: currentSpider
                         ?: throw IllegalStateException("站点已失效，返回详情页重进")

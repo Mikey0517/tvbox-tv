@@ -75,6 +75,8 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.compose.PlayerSurface
 import androidx.tv.material3.Text
+import com.example.tvbox.data.PlayMarkStore
+import com.example.tvbox.data.PlayMarks
 import com.example.tvbox.data.VodEpisode
 import com.example.tvbox.net.splitUrlHeaders
 import com.example.tvbox.ui.theme.TvBoxColors
@@ -121,6 +123,9 @@ fun PlayerScreen(
     headers: Map<String, String> = emptyMap(),
     episodes: List<VodEpisode> = emptyList(),
     episodeIndex: Int = -1,
+    markKey: String = "",
+    /** 切集时左上角标题要跟着变：片名 · 线路，后面自动补当前集名。 */
+    baseTitle: String = "",
     resolvePlay: (suspend (VodEpisode) -> PlaybackSource)? = null,
 ) {
     BackHandler { onBack() }
@@ -152,6 +157,13 @@ fun PlayerScreen(
     var repeatOne by remember { mutableStateOf(false) }
     var scrubMs by remember { mutableStateOf<Long?>(null) }
 
+    // 片头/片尾标记：一部片所有集数共用；-1 表示还没记
+    val markStore = remember { PlayMarkStore(context) }
+    var introMs by remember(markKey) { mutableLongStateOf(-1L) }
+    var outroMs by remember(markKey) { mutableLongStateOf(-1L) }
+    var outroSkippedFor by remember { mutableIntStateOf(-1) }
+    var outroSkipTarget by remember { mutableIntStateOf(-1) }
+
     var trackDialog by remember { mutableStateOf<Int?>(null) } // C.TRACK_TYPE_*，null = 关闭
 
     // 硬解/软解切换时重建播放器；重建前把位置存下来
@@ -159,6 +171,13 @@ fun PlayerScreen(
 
     val speedKb = rememberNetworkSpeedKb(active = true)
     val clock = rememberClockText()
+
+    // 标题跟随当前集数（切集后不能还显示第1集）
+    val displayTitle = if (episodes.isNotEmpty() && currentIndex in episodes.indices) {
+        (if (baseTitle.isNotBlank()) baseTitle else title) + " · " + episodes[currentIndex].name
+    } else {
+        title
+    }
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -190,18 +209,35 @@ fun PlayerScreen(
     }
 
     // 地址变化（首播 / 切集 / 刷新）就重新装载
-    LaunchedEffect(currentUrl, player) {
+    // 等标记读出来再起播，避免"先从头播一帧再跳片头"
+    var marksLoaded by remember(markKey) { mutableStateOf(false) }
+
+    LaunchedEffect(currentUrl, player, marksLoaded) {
+        if (!marksLoaded) return@LaunchedEffect
         buffering = true
         runCatching {
             player.setMediaItem(MediaItem.fromUri(currentUrl))
             if (restorePosition > 0) {
                 player.seekTo(restorePosition)
                 restorePosition = -1L
+            } else if (introMs > 0) {
+                // 片头标记：每集都从这个位置开始
+                player.seekTo(introMs)
             }
             player.prepare()
             player.playWhenReady = true
         }.onFailure { e -> errorText = e.message ?: e.toString() }
     }
+
+    LaunchedEffect(markKey) {
+        val marks = runCatching { markStore.read(markKey) }.getOrDefault(PlayMarks())
+        introMs = marks.introMs
+        outroMs = marks.outroMs
+        marksLoaded = true
+    }
+
+    // 换集时清掉"本集已跳片尾"的标记
+    LaunchedEffect(currentIndex) { outroSkippedFor = -1 }
 
     // 倍速 / 循环跟随状态
     LaunchedEffect(speed) { runCatching { player.setPlaybackSpeed(speed) } }
@@ -223,6 +259,15 @@ fun PlayerScreen(
         while (true) {
             positionMs = runCatching { player.currentPosition }.getOrDefault(0L)
             durationMs = runCatching { player.duration }.getOrDefault(0L).coerceAtLeast(0L)
+            // 片尾标记：播到这个点就直接进下一集（只在有下一集时跳，避免最后一集死循环）
+            if (outroMs > 0 && positionMs >= outroMs &&
+                currentIndex in 0 until episodes.size - 1 &&
+                outroSkippedFor != currentIndex
+            ) {
+                outroSkippedFor = currentIndex
+                // 真正的切集放在 goEpisode 定义之后执行（局部函数只能后向引用）
+                outroSkipTarget = currentIndex + 1
+            }
             delay(if (osdVisible) 500 else 1000)
         }
     }
@@ -264,6 +309,15 @@ fun PlayerScreen(
         }
     }
 
+    // 片尾到点后真正跳下一集（这里能引用到 goEpisode）
+    LaunchedEffect(outroSkipTarget) {
+        val target = outroSkipTarget
+        if (target >= 0) {
+            outroSkipTarget = -1
+            goEpisode(target)
+        }
+    }
+
     fun refresh() {
         errorText = null
         osdVisible = true
@@ -289,16 +343,6 @@ fun PlayerScreen(
                 }
             }.onFailure { e -> errorText = "刷新失败：" + (e.message ?: e.toString()) }
         }
-    }
-
-    /** 片头：跳过片头 90 秒；片尾：跳到结束前 90 秒。 */
-    fun jumpTo(deltaFromStartMs: Long, fromEnd: Boolean) {
-        val total = runCatching { player.duration }.getOrDefault(0L)
-        if (total <= 0) return
-        val target = if (fromEnd) (total - deltaFromStartMs).coerceAtLeast(0L) else deltaFromStartMs.coerceAtMost(total)
-        runCatching { player.seekTo(target) }
-        osdVisible = true
-        osdTick += 1
     }
 
     Box(
@@ -411,7 +455,7 @@ fun PlayerScreen(
                     .align(Alignment.TopStart)
                     .padding(start = 40.dp, top = 28.dp),
             ) {
-                Text(text = title, fontSize = 17.sp, color = Color.White)
+                Text(text = displayTitle, fontSize = 17.sp, color = Color.White)
                 if (errorText != null) {
                     Spacer(Modifier.height(6.dp))
                     Text(text = errorText!!, fontSize = 14.sp, color = TvBoxColors.Error)
@@ -534,8 +578,18 @@ fun PlayerScreen(
                     PlayerAction("字幕", true) { trackDialog = C.TRACK_TYPE_TEXT },
                     PlayerAction("音轨", true) { trackDialog = C.TRACK_TYPE_AUDIO },
                     PlayerAction("视轨", true) { trackDialog = C.TRACK_TYPE_VIDEO },
-                    PlayerAction("片头", durationMs > 0) { jumpTo(90_000L, fromEnd = false) },
-                    PlayerAction("片尾", durationMs > 0) { jumpTo(90_000L, fromEnd = true) },
+                    PlayerAction(markLabel("片头", introMs), true) {
+                        val at = runCatching { player.currentPosition }.getOrDefault(0L)
+                        introMs = at
+                        scope.launch { markStore.save(markKey, PlayMarks(introMs, outroMs)) }
+                        Toast.makeText(context, "片头记为 " + formatTime(at) + "，以后每集从这儿播", Toast.LENGTH_SHORT).show()
+                    },
+                    PlayerAction(markLabel("片尾", outroMs), true) {
+                        val at = runCatching { player.currentPosition }.getOrDefault(0L)
+                        outroMs = at
+                        scope.launch { markStore.save(markKey, PlayMarks(introMs, outroMs)) }
+                        Toast.makeText(context, "片尾记为 " + formatTime(at) + "，播到这儿自动下一集", Toast.LENGTH_SHORT).show()
+                    },
                     PlayerAction(if (repeatOne) "循环中" else "循环", true) {
                         repeatOne = !repeatOne
                         Toast.makeText(context, if (repeatOne) "单集循环：开" else "单集循环：关", Toast.LENGTH_SHORT).show()
@@ -952,6 +1006,10 @@ private fun formatTime(ms: Long): String {
         String.format("%02d:%02d", minutes, seconds)
     }
 }
+
+/** 片头/片尾按钮文案：记过时间就把时间带上。 */
+private fun markLabel(base: String, ms: Long): String =
+    if (ms > 0) base + " " + formatTime(ms) else base
 
 /** 右上角时钟：每 10 秒刷一次就够了。 */
 @Composable
