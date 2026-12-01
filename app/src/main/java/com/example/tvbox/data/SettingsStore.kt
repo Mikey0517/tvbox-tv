@@ -24,9 +24,20 @@ class SettingsStore(context: Context) {
 
     val serverUrl: Flow<String> = dataStore.data.map { it[KEY_SERVER_URL].orEmpty() }
 
+    /** 上次选中的 spider（站点 key），下次启动直接恢复。 */
+    val spiderKey: Flow<String> = dataStore.data.map { it[KEY_SPIDER_KEY].orEmpty() }
+
     suspend fun readConfigUrl(): String = configUrl.first()
 
     suspend fun readServerUrl(): String = serverUrl.first()
+
+    suspend fun readSpiderKey(): String = spiderKey.first()
+
+    suspend fun saveSpiderKey(key: String) {
+        dataStore.edit { preferences ->
+            preferences[KEY_SPIDER_KEY] = key
+        }
+    }
 
     suspend fun saveServerUrl(url: String) {
         dataStore.edit { preferences ->
@@ -43,5 +54,6 @@ class SettingsStore(context: Context) {
     private companion object {
         val KEY_CONFIG_URL = stringPreferencesKey("config_url")
         val KEY_SERVER_URL = stringPreferencesKey("server_url")
+        val KEY_SPIDER_KEY = stringPreferencesKey("spider_key")
     }
 }

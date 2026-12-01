@@ -193,6 +193,8 @@ fun TvBoxApp() {
     fun openHome(site: TvBoxSite) {
         val current = config ?: return
         currentSpider = site
+        // 记住这次选的 spider：下次冷启动直接恢复到它
+        scope.launch { runCatching { settings.saveSpiderKey(site.key) } }
         home = null
         homeStatus = LoadStatus.Loading
         selectedCategoryId = HOME_TAB_ID
@@ -370,11 +372,15 @@ fun TvBoxApp() {
         }
     }
 
-    // 配置就绪后默认打开第一个 spider（没有 spider 就第一个站点）
+    // 配置就绪后恢复上次选中的 spider；没有记录（或记录已不在配置里）才回退到第一个 spider
     LaunchedEffect(config) {
         val cfg = config ?: return@LaunchedEffect
         if (currentSpider == null) {
-            val default = cfg.sites.firstOrNull { it.type == 3 } ?: cfg.sites.firstOrNull()
+            val savedKey = runCatching { settings.readSpiderKey() }.getOrDefault("")
+            val restored = cfg.sites.firstOrNull { it.key == savedKey }
+            val default = restored
+                ?: cfg.sites.firstOrNull { it.type == 3 }
+                ?: cfg.sites.firstOrNull()
             if (default != null) openHome(default)
         }
     }
