@@ -88,6 +88,8 @@ fun TvBoxApp() {
     var homeStatus by remember { mutableStateOf<LoadStatus>(LoadStatus.Idle) }
     var selectedCategoryId by remember { mutableStateOf(HOME_TAB_ID) }
     var categoryItems by remember { mutableStateOf<List<VodItem>>(emptyList()) }
+    // 切分类时的加载态：要在列表区显示骨架，而不是直接空一片
+    var categoryLoading by remember { mutableStateOf(false) }
     var statusText by remember { mutableStateOf("") }
     var recent by remember { mutableStateOf<List<WatchRecord>>(emptyList()) }
 
@@ -179,6 +181,7 @@ fun TvBoxApp() {
         val current = config ?: return
         selectedCategoryId = category.typeId
         categoryItems = emptyList()
+        categoryLoading = true
         statusText = "正在加载分类：" + category.name
         runCatching {
             withContext(Dispatchers.IO) { SourceLoader.category(context, current, site, category.typeId) }
@@ -189,6 +192,7 @@ fun TvBoxApp() {
             categoryItems = emptyList()
             statusText = "分类加载失败：" + (it.message ?: "")
         }
+        categoryLoading = false
     }
 
     fun openHome(site: TvBoxSite) {
@@ -376,7 +380,8 @@ fun TvBoxApp() {
                 categoryItems = categoryItems,
                 recent = recent,
                 // 冷启动时 config 还没回来也算 loading：否则站点名/分类会先闪一段空白或空提示
-                loading = configStatus is LoadStatus.Loading ||
+                loading = categoryLoading ||
+                    configStatus is LoadStatus.Loading ||
                     (config == null && configStatus !is LoadStatus.Error) ||
                     homeStatus is LoadStatus.Loading ||
                     (config != null && (currentSpider == null || (home == null && homeStatus !is LoadStatus.Error))),

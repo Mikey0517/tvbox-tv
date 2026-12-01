@@ -48,6 +48,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -394,7 +396,7 @@ fun PlayerScreen(
         if (osdVisible) {
             Text(
                 text = clock,
-                fontSize = 18.sp,
+                fontSize = 13.sp,
                 color = Color(0xCCFFFFFF),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -409,7 +411,7 @@ fun PlayerScreen(
                     .align(Alignment.TopStart)
                     .padding(start = 40.dp, top = 28.dp),
             ) {
-                Text(text = title, fontSize = 22.sp, color = Color.White)
+                Text(text = title, fontSize = 17.sp, color = Color.White)
                 if (errorText != null) {
                     Spacer(Modifier.height(6.dp))
                     Text(text = errorText!!, fontSize = 14.sp, color = TvBoxColors.Error)
@@ -417,20 +419,27 @@ fun PlayerScreen(
             }
         }
 
-        // 中央播放键：暂停时出现，就是一个半透明圆润三角，不套圆圈
+        // 中央播放键：暂停时出现，画一个三个角都是圆角的半透明三角（不套圆圈）
         if (paused && scrubMs == null) {
-            Box(
+            androidx.compose.foundation.Canvas(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .clickable { player.play() }
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center,
+                    .size(112.dp)
+                    .clickable { player.play() },
             ) {
-                Text(
-                    text = "▶",
-                    fontSize = 64.sp,
-                    color = Color(0xCCFFFFFF),
-                )
+                // 三个尖角用 CornerPathEffect 磨圆，填充色再淡一档
+                val paint = android.graphics.Paint().apply {
+                    isAntiAlias = true
+                    color = android.graphics.Color.argb(0x66, 255, 255, 255)
+                    pathEffect = android.graphics.CornerPathEffect(size.height * 0.18f)
+                }
+                val triangle = android.graphics.Path().apply {
+                    moveTo(size.width * 0.30f, size.height * 0.17f)
+                    lineTo(size.width * 0.82f, size.height * 0.5f)
+                    lineTo(size.width * 0.30f, size.height * 0.83f)
+                    close()
+                }
+                drawIntoCanvas { canvas -> canvas.nativeCanvas.drawPath(triangle, paint) }
             }
         }
 
@@ -509,14 +518,17 @@ fun PlayerScreen(
                     PlayerAction("下集", episodes.isNotEmpty() && currentIndex in 0 until episodes.size - 1 && !switching) { goEpisode(currentIndex + 1) },
                     PlayerAction("选集", episodes.isNotEmpty()) { showEpisodes = true },
                     PlayerAction(if (switching) "刷新中…" else "刷新", !switching) { refresh() },
-                    PlayerAction(String.format("%.2f", speed), true) {
-                        val next = SPEED_STEPS[(SPEED_STEPS.indexOf(speed).coerceAtLeast(0) + 1) % SPEED_STEPS.size]
-                        speed = next
-                        Toast.makeText(context, "倍速 " + String.format("%.2f", next), Toast.LENGTH_SHORT).show()
+                    PlayerAction("EXO", true) {
+                        Toast.makeText(context, "播放内核：ExoPlayer（当前唯一内核）", Toast.LENGTH_SHORT).show()
                     },
                     PlayerAction(if (hardware) "硬解" else "软解", true) {
                         restorePosition = runCatching { player.currentPosition }.getOrDefault(-1L)
                         hardware = !hardware
+                    },
+                    PlayerAction(String.format("%.2f", speed), true) {
+                        val next = SPEED_STEPS[(SPEED_STEPS.indexOf(speed).coerceAtLeast(0) + 1) % SPEED_STEPS.size]
+                        speed = next
+                        Toast.makeText(context, "倍速 " + String.format("%.2f", next), Toast.LENGTH_SHORT).show()
                     },
                     PlayerAction(if (originalSize) "原始" else "铺满", true) { originalSize = !originalSize },
                     PlayerAction("字幕", true) { trackDialog = C.TRACK_TYPE_TEXT },
@@ -527,9 +539,6 @@ fun PlayerScreen(
                     PlayerAction(if (repeatOne) "循环中" else "循环", true) {
                         repeatOne = !repeatOne
                         Toast.makeText(context, if (repeatOne) "单集循环：开" else "单集循环：关", Toast.LENGTH_SHORT).show()
-                    },
-                    PlayerAction("EXO", true) {
-                        Toast.makeText(context, "播放内核：ExoPlayer（当前唯一内核）", Toast.LENGTH_SHORT).show()
                     },
                 )
                 val firstEnabled = actions.indexOfFirst { it.enabled }.coerceAtLeast(0)
