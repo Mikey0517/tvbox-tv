@@ -1,5 +1,7 @@
 package com.example.tvbox.ui
 
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -7,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -22,10 +25,12 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -129,6 +134,7 @@ fun PlayerScreen(
 
     var osdVisible by remember { mutableStateOf(true) }
     var osdTick by remember { mutableIntStateOf(0) }
+    val isTv = remember(context) { isTelevision(context) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var paused by remember { mutableStateOf(false) }
     var buffering by remember { mutableStateOf(true) }
@@ -297,6 +303,35 @@ fun PlayerScreen(
             .background(Color.Black)
             .focusRequester(rootRequester)
             .focusable(interactionSource = rootInteraction)
+            // 手机：第一次点显示操作栏，再点暂停并露出中央播放键，再点继续播放
+            // 电视：不挂这层触摸处理，走菜单键 + OK 键
+            .then(
+                if (isTv) {
+                    Modifier
+                } else {
+                    Modifier.pointerInput(player) {
+                        detectTapGestures(
+                            onTap = {
+                                when {
+                                    !osdVisible -> {
+                                        osdVisible = true
+                                        osdTick += 1
+                                    }
+                                    player.isPlaying -> {
+                                        player.pause()
+                                        osdVisible = true
+                                        osdTick += 1
+                                    }
+                                    else -> {
+                                        player.play()
+                                        osdTick += 1
+                                    }
+                                }
+                            },
+                        )
+                    }
+                },
+            )
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) {
                     false
@@ -329,6 +364,13 @@ fun PlayerScreen(
                             scope.launch { requestFocusWhenReady(scrubberRequester) }
                             true
                         }
+                        Key.Menu -> {
+                            // 电视遥控器的菜单键：打开操作栏并把焦点放进去
+                            osdVisible = true
+                            osdTick += 1
+                            scope.launch { requestFocusWhenReady(firstActionRequester) }
+                            true
+                        }
                         else -> false
                     }
                 }
@@ -358,6 +400,20 @@ fun PlayerScreen(
                     Spacer(Modifier.height(6.dp))
                     Text(text = errorText!!, fontSize = 14.sp, color = TvBoxColors.Error)
                 }
+            }
+        }
+
+        // 中央播放键：暂停时出现，点一下继续（手机）／按 OK 继续（电视）
+        if (paused && scrubMs == null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(84.dp)
+                    .background(Color(0x88000000), CircleShape)
+                    .clickable { player.play() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(text = "▶", fontSize = 34.sp, color = Color.White)
             }
         }
 
@@ -852,6 +908,15 @@ private fun formatTime(ms: Long): String {
     } else {
         String.format("%02d:%02d", minutes, seconds)
     }
+}
+
+/** 是不是电视/盒子：决定走触摸交互还是遥控器交互。 */
+private fun isTelevision(context: android.content.Context): Boolean {
+    val pm = context.packageManager
+    if (pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK)) return true
+    if (pm.hasSystemFeature(PackageManager.FEATURE_TELEVISION)) return true
+    val uiMode = context.resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK
+    return uiMode == Configuration.UI_MODE_TYPE_TELEVISION
 }
 
 /**
