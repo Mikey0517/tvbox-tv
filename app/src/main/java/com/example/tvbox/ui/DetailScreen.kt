@@ -205,7 +205,8 @@ fun DetailScreen(
 
                     Column(modifier = Modifier.height(previewHeight)) {
                         if (detail == null) {
-                            SkeletonBlock(width = 220.dp, height = 26.dp)
+                            // 和真实片名（24sp Bold）等高
+                            SkeletonBlock(width = 220.dp, height = 32.dp)
                         } else {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
@@ -592,21 +593,70 @@ private fun OtherSpidersBar(
 
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
 
-    LazyRow(
+    // 整条给一层比页面背景亮一档的底色，和内容区分开（不是给单个 chip 套框）
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(top = 10.dp)
+            .background(TvBoxColors.BackgroundElevated, RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        itemsIndexed(items = hits, key = { _, hit -> hit.siteKey }) { _, hit ->
-            TvChip(
-                text = hit.siteName,
-                selected = false,
-                requester = requesters.getOrPut(hit.siteKey) { FocusRequester() },
-                small = true,
-                onClick = { onPick(hit) },
-            )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            itemsIndexed(items = hits, key = { _, hit -> hit.siteKey }) { _, hit ->
+                SiteSwitchChip(
+                    text = hit.siteName,
+                    requester = requesters.getOrPut(hit.siteKey) { FocusRequester() },
+                    onClick = { onPick(hit) },
+                )
+            }
         }
+    }
+}
+
+/** 切站点用的高亮 chip：平时是半透明强调色，聚焦时整块填充强调色。 */
+@Composable
+private fun SiteSwitchChip(
+    text: String,
+    requester: FocusRequester,
+    onClick: () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(6.dp)
+
+    Box(
+        modifier = Modifier
+            .focusRequester(requester)
+            .focusable(interactionSource = interactionSource)
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown &&
+                    (event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.NumPadEnter)
+                ) {
+                    onClick()
+                    true
+                } else {
+                    false
+                }
+            }
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+            .background(
+                if (focused) TvBoxColors.Accent else TvBoxColors.Accent.copy(alpha = 0.16f),
+                shape,
+            )
+            .then(
+                if (focused) Modifier
+                else Modifier.border(1.dp, TvBoxColors.Accent.copy(alpha = 0.5f), shape),
+            )
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    ) {
+        Text(
+            text = text,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (focused) Color(0xFF10232E) else TvBoxColors.Accent,
+            maxLines = 1,
+        )
     }
 }
 

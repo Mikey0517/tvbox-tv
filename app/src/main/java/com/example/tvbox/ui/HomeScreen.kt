@@ -143,7 +143,8 @@ fun HomeScreen(
                 ) {
                     // 站点名没回来之前先给占位块，不要空一块
                     if (spiderName.isBlank() && loading) {
-                        SkeletonBox(width = 148.dp, height = 18.dp, radius = 6.dp)
+                        // 和真实站点名（16sp SemiBold）差不多高
+                        SkeletonBox(width = 148.dp, height = 22.dp, radius = 6.dp)
                     } else {
                         SpiderTitle(
                             name = spiderName.ifBlank { "选择站点" },
@@ -165,7 +166,8 @@ fun HomeScreen(
                 if (tabs.size <= 1 && loading) {
                     // 分类还没回来：按 CategoryChipSkeletonWidths 呼吸占位
                     itemsIndexed(items = categorySkeletonWidths) { index, width ->
-                        SkeletonBox(width = width, height = 30.dp, radius = 6.dp)
+                        // 和真实分类 chip（small=true：14sp + 8dp 上下内边距）等高
+                        SkeletonBox(width = width, height = 35.dp, radius = 6.dp)
                     }
                 } else {
                     items(items = tabs, key = { it.typeId }) { category ->
