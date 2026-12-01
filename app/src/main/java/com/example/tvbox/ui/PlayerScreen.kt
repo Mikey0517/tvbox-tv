@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -14,19 +15,23 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -43,13 +48,18 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -70,12 +80,31 @@ data class PlaybackSource(
     val headers: Map<String, String> = emptyMap(),
 )
 
+/** 操作栏里的一项。 */
+private data class PlayerAction(
+    val text: String,
+    val enabled: Boolean,
+    val onClick: () -> Unit,
+)
+
+/** 轨道弹窗里的一项。 */
+private data class TrackOption(
+    val label: String,
+    val selected: Boolean,
+    val tracks: Tracks.Group? = null,
+    val trackIndex: Int = 0,
+    val disable: Boolean = false,
+)
+
+private val SPEED_STEPS = listOf(1.0f, 1.25f, 1.5f, 2.0f, 0.75f)
+
 /**
  * 播放页：Media3 + PlayerSurface。
  *
- * 遥控器：
- *   OK 暂停/继续，← → 快退/快进 10 秒，↑ 进底部操作栏，返回键退出并释放播放器。
- * 底部：操作栏（上集/下集/选集/刷新/EXO/硬解）+ 进度条 + 当前时间/总时长。
+ * 遥控器：OK 暂停/继续，← → 快退/快进 10 秒，↑ 进底部操作栏。
+ * 底部：操作栏（上集/下集/选集/刷新/倍速/原始/字幕/音轨/视轨/片头/片尾/循环/EXO/硬解）
+ *       + 进度条（蓝点可拖拽）+ 左当前时间 / 右总时长。
+ * 画面：缓冲中在中央显示网速，播放中在右下角显示网速；左上角只有标题。
  */
 @Composable
 fun PlayerScreen(
@@ -98,32 +127,33 @@ fun PlayerScreen(
     var hardware by remember { mutableStateOf(true) }
     var restorePosition by remember { mutableLongStateOf(-1L) }
 
-    var statusText by remember { mutableStateOf("准备播放…") }
     var osdVisible by remember { mutableStateOf(true) }
-    // 每次按键都 +1：只有 key 变了，自动收起计时器才会重新开始
     var osdTick by remember { mutableIntStateOf(0) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var paused by remember { mutableStateOf(false) }
+    var buffering by remember { mutableStateOf(true) }
     var switching by remember { mutableStateOf(false) }
     var showEpisodes by remember { mutableStateOf(false) }
 
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
+    var videoAspect by remember { mutableFloatStateOf(16f / 9f) }
+    var originalSize by remember { mutableStateOf(false) }
+    var speed by remember { mutableFloatStateOf(1f) }
+    var repeatOne by remember { mutableStateOf(false) }
+    var scrubMs by remember { mutableStateOf<Long?>(null) }
+
+    var trackDialog by remember { mutableStateOf<Int?>(null) } // C.TRACK_TYPE_*，null = 关闭
 
     // 硬解/软解切换时重建播放器；重建前把位置存下来
-    val player = remember(hardware) {
-        buildPlayer(context, currentHeaders, hardware)
-    }
+    val player = remember(hardware) { buildPlayer(context, hardware) }
+
+    val speedKb = rememberNetworkSpeedKb(active = true)
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
-                statusText = when (playbackState) {
-                    Player.STATE_BUFFERING -> "缓冲中…"
-                    Player.STATE_READY -> "播放中"
-                    Player.STATE_ENDED -> "播放结束"
-                    else -> "准备播放…"
-                }
+                buffering = playbackState == Player.STATE_BUFFERING || playbackState == Player.STATE_IDLE
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -132,6 +162,13 @@ fun PlayerScreen(
 
             override fun onPlayerError(error: PlaybackException) {
                 errorText = error.errorCodeName + " · " + (error.message ?: "")
+                buffering = false
+            }
+
+            override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+                if (videoSize.width > 0 && videoSize.height > 0) {
+                    videoAspect = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+                }
             }
         }
         player.addListener(listener)
@@ -144,6 +181,7 @@ fun PlayerScreen(
 
     // 地址变化（首播 / 切集 / 刷新）就重新装载
     LaunchedEffect(currentUrl, player) {
+        buffering = true
         runCatching {
             player.setMediaItem(MediaItem.fromUri(currentUrl))
             if (restorePosition > 0) {
@@ -155,15 +193,22 @@ fun PlayerScreen(
         }.onFailure { e -> errorText = e.message ?: e.toString() }
     }
 
-    // 电视上的 OSD 不该常驻：任意按键唤出，4 秒后自动收起（暂停时不收）
+    // 倍速 / 循环跟随状态
+    LaunchedEffect(speed) { runCatching { player.setPlaybackSpeed(speed) } }
+    LaunchedEffect(repeatOne) {
+        runCatching { player.repeatMode = if (repeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }
+    }
+
+    // OSD 每次按键重新计时，4 秒后自动收起（暂停时不收）
     LaunchedEffect(osdTick, paused) {
         if (osdVisible && !paused) {
             delay(4000)
             osdVisible = false
+            scrubMs = null // OSD 收起时把拖拽态清掉，避免中央时间一直挂着
         }
     }
 
-    // 进度：OSD 展示期间每 500ms 刷新一次时间
+    // 进度：OSD 展示期间每 500ms 刷新
     LaunchedEffect(player, osdVisible) {
         while (true) {
             positionMs = runCatching { player.currentPosition }.getOrDefault(0L)
@@ -174,11 +219,17 @@ fun PlayerScreen(
 
     val rootRequester = remember { FocusRequester() }
     val firstActionRequester = remember { FocusRequester() }
+    val scrubberRequester = remember { FocusRequester() }
     val rootInteraction = remember { MutableInteractionSource() }
     val rootFocused by rootInteraction.collectIsFocusedAsState()
     LaunchedEffect(Unit) { requestFocusWhenReady(rootRequester) }
 
-    /** 切到某一集：解析地址后重新装载。 */
+    fun commitScrub() {
+        val target = scrubMs
+        scrubMs = null
+        if (target != null) runCatching { player.seekTo(target) }
+    }
+
     fun goEpisode(index: Int) {
         if (index < 0 || index >= episodes.size) return
         val target = episodes[index]
@@ -199,9 +250,7 @@ fun PlayerScreen(
             result.onSuccess { source ->
                 currentUrl = source.url
                 currentHeaders = source.headers
-            }.onFailure { e ->
-                errorText = "解析失败：" + (e.message ?: e.toString())
-            }
+            }.onFailure { e -> errorText = "解析失败：" + (e.message ?: e.toString()) }
         }
     }
 
@@ -209,8 +258,6 @@ fun PlayerScreen(
         errorText = null
         osdVisible = true
         restorePosition = runCatching { player.currentPosition }.getOrDefault(-1L)
-        // currentUrl 没变也要重新装载，这里靠一个哨兵触发
-        currentUrl = currentUrl
         scope.launch {
             val result = runCatching {
                 val target = episodes.getOrNull(currentIndex)
@@ -234,6 +281,16 @@ fun PlayerScreen(
         }
     }
 
+    /** 片头：跳过片头 90 秒；片尾：跳到结束前 90 秒。 */
+    fun jumpTo(deltaFromStartMs: Long, fromEnd: Boolean) {
+        val total = runCatching { player.duration }.getOrDefault(0L)
+        if (total <= 0) return
+        val target = if (fromEnd) (total - deltaFromStartMs).coerceAtLeast(0L) else deltaFromStartMs.coerceAtMost(total)
+        runCatching { player.seekTo(target) }
+        osdVisible = true
+        osdTick += 1
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -246,7 +303,7 @@ fun PlayerScreen(
                 } else {
                     osdVisible = true
                     osdTick += 1
-                    // 焦点在底部操作栏上时，方向键归它们自己用（这里只负责把 OSD 亮起来）
+                    // 焦点在操作栏/进度条上时，方向键归它们自己用
                     if (!rootFocused) {
                         return@onPreviewKeyEvent false
                     }
@@ -267,14 +324,29 @@ fun PlayerScreen(
                             scope.launch { requestFocusWhenReady(firstActionRequester) }
                             true
                         }
+                        Key.DirectionDown -> {
+                            // 下键直接进进度条，拖拽/微调不用先按一串键
+                            scope.launch { requestFocusWhenReady(scrubberRequester) }
+                            true
+                        }
                         else -> false
                     }
                 }
             },
     ) {
-        PlayerSurface(player = player, modifier = Modifier.fillMaxSize())
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            PlayerSurface(
+                player = player,
+                modifier = if (originalSize) {
+                    // 原始比例：不拉伸不裁切，按视频真实宽高比摆放
+                    Modifier.aspectRatio(videoAspect)
+                } else {
+                    Modifier.fillMaxSize()
+                },
+            )
+        }
 
-        // 顶部：标题 + 状态
+        // 左上角：只有标题
         if (osdVisible || errorText != null) {
             Column(
                 modifier = Modifier
@@ -282,21 +354,57 @@ fun PlayerScreen(
                     .padding(start = 40.dp, top = 28.dp),
             ) {
                 Text(text = title, fontSize = 22.sp, color = Color.White)
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = (errorText ?: statusText) + if (paused) " · 已暂停" else "",
-                    fontSize = 15.sp,
-                    color = if (errorText != null) TvBoxColors.Error else TvBoxColors.TextSecondary,
-                )
-                if (errorText == null && !looksLikeMedia(currentUrl)) {
-                    Spacer(Modifier.height(4.dp))
+                if (errorText != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(text = errorText!!, fontSize = 14.sp, color = TvBoxColors.Error)
+                }
+            }
+        }
+
+        // 中央：缓冲网速 / 拖拽时间点
+        val scrubTarget = scrubMs
+        when {
+            scrubTarget != null -> {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .background(Color(0xCC000000), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(text = formatTime(scrubTarget), fontSize = 30.sp, color = Color.White)
                     Text(
-                        text = "提示：该地址不是直链媒体，可能需要解析器（阶段 5 接入 parses）",
-                        fontSize = 12.sp,
-                        color = TvBoxColors.Accent,
+                        text = formatTime(durationMs),
+                        fontSize = 13.sp,
+                        color = Color(0x99FFFFFF),
                     )
                 }
             }
+            buffering && errorText == null -> {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .background(Color(0x88000000), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(text = "缓冲中", fontSize = 14.sp, color = Color.White)
+                    Spacer(Modifier.height(3.dp))
+                    Text(text = formatSpeed(speedKb), fontSize = 13.sp, color = Color(0xCCFFFFFF))
+                }
+            }
+        }
+
+        // 右下角：常态网速
+        if (!buffering || !osdVisible) {
+            Text(
+                text = formatSpeed(speedKb),
+                fontSize = 12.sp,
+                color = Color(0x99FFFFFF),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 24.dp, bottom = if (osdVisible) 96.dp else 16.dp),
+            )
         }
 
         if (osdVisible) {
@@ -304,54 +412,43 @@ fun PlayerScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(horizontal = 40.dp, vertical = 24.dp),
+                    .padding(horizontal = 32.dp, vertical = 20.dp),
             ) {
-                // 操作栏：禁用项也保留焦点，否则遥控器会卡在播放器上不动
                 val actions = listOf(
-                    PlayerAction(
-                        text = "上集",
-                        enabled = episodes.isNotEmpty() && currentIndex > 0 && !switching,
-                        onClick = { goEpisode(currentIndex - 1) },
-                    ),
-                    PlayerAction(
-                        text = "下集",
-                        enabled = episodes.isNotEmpty() && currentIndex in 0 until episodes.size - 1 && !switching,
-                        onClick = { goEpisode(currentIndex + 1) },
-                    ),
-                    PlayerAction(
-                        text = "选集",
-                        enabled = episodes.isNotEmpty(),
-                        onClick = { showEpisodes = true },
-                    ),
-                    PlayerAction(
-                        text = if (switching) "刷新中…" else "刷新",
-                        enabled = !switching,
-                        onClick = { refresh() },
-                    ),
-                    PlayerAction(
-                        text = "EXO",
-                        enabled = true,
-                        onClick = {
-                            Toast.makeText(context, "播放内核：ExoPlayer（当前唯一内核）", Toast.LENGTH_SHORT).show()
-                        },
-                    ),
-                    PlayerAction(
-                        text = if (hardware) "硬解" else "软解",
-                        enabled = true,
-                        onClick = {
-                            restorePosition = runCatching { player.currentPosition }.getOrDefault(-1L)
-                            hardware = !hardware
-                        },
-                    ),
+                    PlayerAction("上集", episodes.isNotEmpty() && currentIndex > 0 && !switching) { goEpisode(currentIndex - 1) },
+                    PlayerAction("下集", episodes.isNotEmpty() && currentIndex in 0 until episodes.size - 1 && !switching) { goEpisode(currentIndex + 1) },
+                    PlayerAction("选集", episodes.isNotEmpty()) { showEpisodes = true },
+                    PlayerAction(if (switching) "刷新中…" else "刷新", !switching) { refresh() },
+                    PlayerAction(String.format("%.2f×", speed), true) {
+                        val next = SPEED_STEPS[(SPEED_STEPS.indexOf(speed).coerceAtLeast(0) + 1) % SPEED_STEPS.size]
+                        speed = next
+                        Toast.makeText(context, "倍速 " + String.format("%.2f×", next), Toast.LENGTH_SHORT).show()
+                    },
+                    PlayerAction(if (originalSize) "原始" else "铺满", true) { originalSize = !originalSize },
+                    PlayerAction("字幕", true) { trackDialog = C.TRACK_TYPE_TEXT },
+                    PlayerAction("音轨", true) { trackDialog = C.TRACK_TYPE_AUDIO },
+                    PlayerAction("视轨", true) { trackDialog = C.TRACK_TYPE_VIDEO },
+                    PlayerAction("片头", durationMs > 0) { jumpTo(90_000L, fromEnd = false) },
+                    PlayerAction("片尾", durationMs > 0) { jumpTo(90_000L, fromEnd = true) },
+                    PlayerAction(if (repeatOne) "循环中" else "循环", true) {
+                        repeatOne = !repeatOne
+                        Toast.makeText(context, if (repeatOne) "单集循环：开" else "单集循环：关", Toast.LENGTH_SHORT).show()
+                    },
+                    PlayerAction("EXO", true) {
+                        Toast.makeText(context, "播放内核：ExoPlayer（当前唯一内核）", Toast.LENGTH_SHORT).show()
+                    },
+                    PlayerAction(if (hardware) "硬解" else "软解", true) {
+                        restorePosition = runCatching { player.currentPosition }.getOrDefault(-1L)
+                        hardware = !hardware
+                    },
                 )
                 val firstEnabled = actions.indexOfFirst { it.enabled }.coerceAtLeast(0)
 
-                Row(
+                LazyRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    actions.forEachIndexed { index, action ->
+                    itemsIndexed(items = actions) { index, action ->
                         PlayerActionChip(
                             text = action.text,
                             enabled = action.enabled,
@@ -362,17 +459,24 @@ fun PlayerScreen(
                     }
                 }
 
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
 
-                // 进度条 + 左右时间
+                // 进度条（蓝点可拖拽）+ 左右时间
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text(text = formatTime(positionMs), fontSize = 14.sp, color = Color.White)
-                    ProgressBar(
-                        fraction = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f,
+                    Text(text = formatTime(scrubMs ?: positionMs), fontSize = 14.sp, color = Color.White)
+                    ProgressScrubber(
+                        positionMs = positionMs,
+                        durationMs = durationMs,
+                        scrubMs = scrubMs,
+                        onScrub = { scrubMs = it },
+                        onCommit = { commitScrub() },
+                        onMoveUp = { scope.launch { requestFocusWhenReady(firstActionRequester) } },
+                        onMoveDown = { scope.launch { requestFocusWhenReady(rootRequester) } },
+                        requester = scrubberRequester,
                         modifier = Modifier.weight(1f),
                     )
                     Text(text = formatTime(durationMs), fontSize = 14.sp, color = Color.White)
@@ -381,10 +485,10 @@ fun PlayerScreen(
         }
 
         if (showEpisodes) {
-            EpisodeOverlay(
+            ListOverlay(
                 title = title,
-                episodes = episodes,
-                currentIndex = currentIndex,
+                items = episodes.map { it.name },
+                selectedIndex = currentIndex,
                 onPick = { index ->
                     showEpisodes = false
                     goEpisode(index)
@@ -392,17 +496,28 @@ fun PlayerScreen(
                 onDismiss = { showEpisodes = false },
             )
         }
+
+        trackDialog?.let { type ->
+            val options = buildTrackOptions(player, type)
+            ListOverlay(
+                title = when (type) {
+                    C.TRACK_TYPE_TEXT -> "字幕"
+                    C.TRACK_TYPE_AUDIO -> "音轨"
+                    else -> "视轨"
+                },
+                items = options.map { it.label },
+                selectedIndex = options.indexOfFirst { it.selected }.coerceAtLeast(0),
+                onPick = { index ->
+                    trackDialog = null
+                    applyTrackOption(player, type, options[index])
+                },
+                onDismiss = { trackDialog = null },
+            )
+        }
     }
 }
 
-/** 操作栏里的一项。 */
-private data class PlayerAction(
-    val text: String,
-    val enabled: Boolean,
-    val onClick: () -> Unit,
-)
-
-/** 播放页底部的操作按钮：可聚焦、OK 触发、下键交回播放器。 */
+/** 播放页的操作按钮：未聚焦灰底白字，聚焦蓝底白字。 */
 @Composable
 private fun PlayerActionChip(
     text: String,
@@ -444,54 +559,184 @@ private fun PlayerActionChip(
             )
             .background(
                 when {
-                    !enabled -> Color(0x33FFFFFF)
+                    !enabled -> Color(0x333A3E45)
                     focused -> TvBoxColors.Accent
-                    else -> Color(0x66FFFFFF)
+                    else -> Color(0xCC3A3E45)
                 },
                 shape,
             )
-            .then(
-                if (focused) Modifier
-                else Modifier.border(1.dp, Color(0x55FFFFFF), shape),
-            )
-            .padding(horizontal = 16.dp, vertical = 9.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
         Text(
             text = text,
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
-            color = when {
-                !enabled -> Color(0x66FFFFFF)
-                focused -> Color(0xFF10232E)
-                else -> Color.White
-            },
+            color = if (!enabled) Color(0x66FFFFFF) else Color.White,
             maxLines = 1,
         )
     }
 }
 
+/**
+ * 进度条：蓝点在当前位置；聚焦后 ←/→ 按 10 秒步进，左右拖拽连续调节。
+ * 拖拽过程只更新 scrubMs，松手/OK 才真正 seek。
+ */
 @Composable
-private fun ProgressBar(fraction: Float, modifier: Modifier = Modifier) {
+private fun ProgressScrubber(
+    positionMs: Long,
+    durationMs: Long,
+    scrubMs: Long?,
+    onScrub: (Long) -> Unit,
+    onCommit: () -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    requester: FocusRequester,
+    modifier: Modifier = Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    var widthPx by remember { mutableIntStateOf(1) }
+
+    val shown = scrubMs ?: positionMs
+    val fraction = if (durationMs > 0) (shown.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+
+    fun timeAt(x: Float): Long {
+        if (durationMs <= 0 || widthPx <= 0) return 0L
+        return ((x / widthPx) * durationMs).toLong().coerceIn(0L, durationMs)
+    }
+
     Box(
         modifier = modifier
-            .height(4.dp)
-            .background(Color(0x55FFFFFF), RoundedCornerShape(2.dp)),
+            .height(28.dp)
+            .focusRequester(requester)
+            .focusable(interactionSource = interactionSource)
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) {
+                    false
+                } else {
+                    when (event.key) {
+                        Key.DirectionLeft -> {
+                            onScrub(((scrubMs ?: positionMs) - 10_000L).coerceIn(0L, maxOf(durationMs, 0L)))
+                            true
+                        }
+                        Key.DirectionRight -> {
+                            onScrub(((scrubMs ?: positionMs) + 10_000L).coerceIn(0L, maxOf(durationMs, 0L)))
+                            true
+                        }
+                        Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                            onCommit()
+                            true
+                        }
+                        Key.DirectionUp -> {
+                            onMoveUp()
+                            true
+                        }
+                        Key.DirectionDown -> {
+                            onMoveDown()
+                            true
+                        }
+                        else -> false
+                    }
+                }
+            }
+            .onSizeChanged { widthPx = it.width }
+            .pointerInput(durationMs, widthPx) {
+                detectHorizontalDragGestures(
+                    onDragStart = { offset -> onScrub(timeAt(offset.x)) },
+                    onHorizontalDrag = { change, _ -> onScrub(timeAt(change.position.x)) },
+                    onDragEnd = { onCommit() },
+                    onDragCancel = { onCommit() },
+                )
+            },
+        contentAlignment = Alignment.CenterStart,
     ) {
+        // 轨道
         Box(
             modifier = Modifier
-                .fillMaxHeight()
-                .fillMaxWidth(fraction.coerceIn(0f, 1f))
-                .background(TvBoxColors.Accent, RoundedCornerShape(2.dp)),
+                .fillMaxWidth()
+                .height(if (focused) 6.dp else 4.dp)
+                .background(Color(0x55FFFFFF), RoundedCornerShape(3.dp)),
+        )
+        // 已播放
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(fraction)
+                .height(if (focused) 6.dp else 4.dp)
+                .background(TvBoxColors.Accent, RoundedCornerShape(3.dp)),
+        )
+        // 蓝色小圆点（拖拽/聚焦时放大）
+        val active = focused || scrubMs != null
+        val thumbSize = if (active) 14.dp else 10.dp
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val offsetX = with(density) { (widthPx * fraction).toDp() } - thumbSize / 2
+        Box(
+            modifier = Modifier
+                .offset(x = if (offsetX.value < 0f) 0.dp else offsetX)
+                .width(thumbSize)
+                .height(thumbSize)
+                .background(
+                    if (active) TvBoxColors.Accent else Color(0xCC4CC2FF),
+                    RoundedCornerShape(50),
+                ),
         )
     }
 }
 
-/** 选集弹窗：和站点选择弹窗同一套外观。 */
+private fun buildTrackOptions(player: Player, type: Int): List<TrackOption> {
+    val groups = player.currentTracks.groups.filter { it.type == type }
+    val selectedGroup = groups.firstOrNull { group ->
+        (0 until group.length).any { group.isTrackSelected(it) }
+    }
+    val list = ArrayList<TrackOption>()
+    if (type == C.TRACK_TYPE_TEXT) {
+        list.add(
+            TrackOption(
+                label = "关闭字幕",
+                selected = selectedGroup == null,
+                disable = true,
+            ),
+        )
+    }
+    groups.forEach { group ->
+        for (index in 0 until group.length) {
+            val track = group.getTrackFormat(index)
+            val label = track.label
+                ?: track.language
+                ?: ("轨道 " + (index + 1) + (if (track.codecs != null) " · " + track.codecs else ""))
+            list.add(
+                TrackOption(
+                    label = label,
+                    selected = group === selectedGroup && group.isTrackSelected(index),
+                    tracks = group,
+                    trackIndex = index,
+                ),
+            )
+        }
+    }
+    return list
+}
+
+private fun applyTrackOption(player: Player, type: Int, option: TrackOption) {
+    runCatching {
+        val builder = player.trackSelectionParameters.buildUpon()
+        if (option.disable) {
+            builder.setTrackTypeDisabled(type, true)
+            builder.clearOverridesOfType(type)
+        } else {
+            builder.setTrackTypeDisabled(type, false)
+            val group = option.tracks ?: return@runCatching
+            builder.setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, option.trackIndex))
+        }
+        player.trackSelectionParameters = builder.build()
+    }
+}
+
+/** 通用列表弹窗：选集、字幕、音轨、视轨都用它，外观和站点选择一致。 */
 @Composable
-private fun EpisodeOverlay(
+private fun ListOverlay(
     title: String,
-    episodes: List<VodEpisode>,
-    currentIndex: Int,
+    items: List<String>,
+    selectedIndex: Int,
     onPick: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -502,7 +747,7 @@ private fun EpisodeOverlay(
     val innerSource = remember { MutableInteractionSource() }
     val scrimSource = remember { MutableInteractionSource() }
 
-    LaunchedEffect(currentIndex) { requestFocusWhenReady(currentRequester) }
+    LaunchedEffect(selectedIndex) { requestFocusWhenReady(currentRequester) }
 
     Box(
         modifier = Modifier
@@ -526,13 +771,21 @@ private fun EpisodeOverlay(
                 maxLines = 1,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
             )
+            if (items.isEmpty()) {
+                Text(
+                    text = "当前没有可选轨道",
+                    fontSize = 14.sp,
+                    color = TvBoxColors.TextSecondary,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                )
+            }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 contentPadding = PaddingValues(bottom = 6.dp),
             ) {
-                itemsIndexed(items = episodes, key = { index, _ -> "ep-" + index }) { index, episode ->
-                    val selected = index == currentIndex
+                itemsIndexed(items = items) { index, label ->
+                    val selected = index == selectedIndex
                     val interactionSource = remember { MutableInteractionSource() }
                     val focused by interactionSource.collectIsFocusedAsState()
                     Row(
@@ -571,7 +824,7 @@ private fun EpisodeOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = episode.name,
+                            text = label,
                             fontSize = 15.sp,
                             fontWeight = if (selected || focused) FontWeight.SemiBold else FontWeight.Normal,
                             color = when {
@@ -588,10 +841,6 @@ private fun EpisodeOverlay(
     }
 }
 
-private fun looksLikeMedia(url: String): Boolean =
-    listOf(".m3u8", ".mp4", ".flv", ".ts", ".mkv", ".mpd", ".webm")
-        .any { url.contains(it, ignoreCase = true) }
-
 /** 把毫秒格式化成 分:秒 / 时:分:秒。 */
 private fun formatTime(ms: Long): String {
     val total = (ms / 1000).coerceAtLeast(0)
@@ -607,19 +856,14 @@ private fun formatTime(ms: Long): String {
 
 /**
  * 造播放器。
- * hardware=true 走系统硬解；false 时用软件解码器（c2.android.* / OMX.google.*）。
+ * hardware=true 走系统硬解；false 用软件解码器（PREFER_SOFTWARE）。
  */
-private fun buildPlayer(
-    context: android.content.Context,
-    headers: Map<String, String>,
-    hardware: Boolean,
-): ExoPlayer {
+private fun buildPlayer(context: android.content.Context, hardware: Boolean): ExoPlayer {
     val httpFactory = DefaultHttpDataSource.Factory()
-        .setUserAgent(headers["User-Agent"] ?: "okhttp/3.15")
+        .setUserAgent("okhttp/3.15")
         .setAllowCrossProtocolRedirects(true)
         .setConnectTimeoutMs(15000)
         .setReadTimeoutMs(20000)
-    if (headers.isNotEmpty()) httpFactory.setDefaultRequestProperties(headers)
 
     val renderersFactory = DefaultRenderersFactory(context).setEnableDecoderFallback(true)
     if (!hardware) {

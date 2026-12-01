@@ -158,8 +158,17 @@ fun DetailScreen(
     val previewWidth = previewHeight * 16f / 9f
 
     val synopsis = plainText(detail?.content.orEmpty())
-    // 简介最多占到预览框的高度（标题行约 34dp）
-    val synopsisLines = ((previewHeight - 46.dp).value / 19f).toInt().coerceIn(2, 8)
+    // 演员表：CMS 给的 vod_actor 是逗号分隔的一串名字
+    val actorNames = detail?.actors
+        ?.split(',', '，', '/', '、', '|')
+        ?.map { it.trim() }
+        ?.filter { it.isNotEmpty() }
+        ?.take(12)
+        .orEmpty()
+
+    // 简介最多占到预览框的高度（标题行约 34dp，有演员表再让出 30dp）
+    val reservedTop = 46.dp + if (actorNames.isEmpty()) 0.dp else 30.dp
+    val synopsisLines = ((previewHeight - reservedTop).value / 19f).toInt().coerceIn(2, 8)
 
     TvFocusScrolling {
         Box(
@@ -231,6 +240,10 @@ fun DetailScreen(
                                         color = TvBoxColors.TextMuted,
                                     )
                                 }
+                            }
+                            if (actorNames.isNotEmpty()) {
+                                Spacer(Modifier.height(6.dp))
+                                CastRow(names = actorNames)
                             }
                             Spacer(Modifier.height(8.dp))
                             SynopsisBlock(
@@ -377,6 +390,24 @@ private fun DetailLabel(text: String) {
         color = TvBoxColors.TextSecondary,
         maxLines = 1,
     )
+}
+
+/** 演员表：横向一排名字，不抢标题和简介的位置。 */
+@Composable
+private fun CastRow(names: List<String>) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        itemsIndexed(items = names, key = { index, name -> "cast-" + index + "-" + name }) { _, name ->
+            Text(
+                text = name,
+                fontSize = 12.sp,
+                color = TvBoxColors.TextSecondary,
+                maxLines = 1,
+                modifier = Modifier
+                    .background(TvBoxColors.Surface, RoundedCornerShape(4.dp))
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+            )
+        }
+    }
 }
 
 /**
@@ -565,18 +596,48 @@ private fun InlinePlayer(
             }
     }
 
-    DisposableEffect(Unit) {
-        onDispose { player.release() }
+    var buffering by remember { mutableStateOf(true) }
+    val speedKb = rememberNetworkSpeedKb(active = buffering)
+
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                buffering = playbackState == Player.STATE_BUFFERING || playbackState == Player.STATE_IDLE
+            }
+
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                buffering = false
+            }
+        }
+        player.addListener(listener)
+        onDispose {
+            player.removeListener(listener)
+            player.release()
+        }
     }
 
     LaunchedEffect(url) {
+        buffering = true
         runCatching {
             player.setMediaItem(MediaItem.fromUri(url))
             player.prepare()
         }
     }
 
-    PlayerSurface(player = player, modifier = modifier)
+    Box(modifier = modifier) {
+        PlayerSurface(player = player, modifier = Modifier.fillMaxSize())
+        // 缓冲中在画面中央显示网速；有画面了就只剩画面，不糊东西上去
+        if (buffering) {
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(text = "缓冲中", fontSize = 12.sp, color = Color(0xCCFFFFFF))
+                Spacer(Modifier.height(2.dp))
+                Text(text = formatSpeed(speedKb), fontSize = 12.sp, color = Color(0x99FFFFFF))
+            }
+        }
+    }
 }
 
 /**

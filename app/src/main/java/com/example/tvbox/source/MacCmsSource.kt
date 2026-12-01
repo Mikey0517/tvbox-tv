@@ -89,6 +89,7 @@ object MacCmsSource {
             area = obj.optString("vod_area"),
             typeName = obj.optString("type_name"),
             flags = splitPlay(from, url),
+            actors = obj.optString("vod_actor").ifBlank { obj.optString("vod_actors") },
         )
     }
 
@@ -150,7 +151,7 @@ object MacCmsSource {
         parser.setInput(StringReader(body))
         var event = parser.eventType
         var id = ""; var name = ""; var pic = ""; var content = ""
-        var year = ""; var area = ""; var typeName = ""
+        var year = ""; var area = ""; var typeName = ""; var actors = ""
         val flags = ArrayList<VodFlag>()
         while (event != XmlPullParser.END_DOCUMENT) {
             if (event == XmlPullParser.START_TAG) {
@@ -162,6 +163,7 @@ object MacCmsSource {
                     "year", "vod_year" -> year = parser.nextTextSafely()
                     "area", "vod_area" -> area = parser.nextTextSafely()
                     "type", "type_name" -> typeName = parser.nextTextSafely()
+                    "actor", "vod_actor" -> actors = parser.nextTextSafely()
                     "dd" -> {
                         val flagName = parser.getAttributeValue(null, "flag").orEmpty()
                         flags.addAll(splitPlay(flagName, parser.nextTextSafely()))
@@ -170,7 +172,7 @@ object MacCmsSource {
             }
             event = parser.next()
         }
-        return VodDetail(id, name, pic, content, year, area, typeName, flags)
+        return VodDetail(id, name, pic, content, year, area, typeName, flags, actors)
     }
 
     private fun XmlPullParser.nextTextSafely(): String = try {

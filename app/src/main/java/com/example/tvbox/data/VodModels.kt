@@ -21,6 +21,8 @@ data class VodDetail(
     val area: String,
     val typeName: String,
     val flags: List<VodFlag>,
+    /** 演员表（CMS 的 vod_actor，逗号分隔）。 */
+    val actors: String = "",
 ) {
     val firstEpisode: VodEpisode?
         get() = flags.firstOrNull()?.episodes?.firstOrNull()
