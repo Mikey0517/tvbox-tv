@@ -144,7 +144,8 @@ fun PlayerScreen(
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var videoAspect by remember { mutableFloatStateOf(16f / 9f) }
-    var originalSize by remember { mutableStateOf(false) }
+    // 默认按视频原始比例显示（不裁切）
+    var originalSize by remember { mutableStateOf(true) }
     var speed by remember { mutableFloatStateOf(1f) }
     var repeatOne by remember { mutableStateOf(false) }
     var scrubMs by remember { mutableStateOf<Long?>(null) }
@@ -155,6 +156,7 @@ fun PlayerScreen(
     val player = remember(hardware) { buildPlayer(context, hardware) }
 
     val speedKb = rememberNetworkSpeedKb(active = true)
+    val clock = rememberClockText()
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -388,6 +390,18 @@ fun PlayerScreen(
             )
         }
 
+        // 右上角：当前时间（只在菜单显示时出现）
+        if (osdVisible) {
+            Text(
+                text = clock,
+                fontSize = 18.sp,
+                color = Color(0xCCFFFFFF),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 20.dp, top = 28.dp),
+            )
+        }
+
         // 左上角：只有标题
         if (osdVisible || errorText != null) {
             Column(
@@ -403,17 +417,20 @@ fun PlayerScreen(
             }
         }
 
-        // 中央播放键：暂停时出现，点一下继续（手机）／按 OK 继续（电视）
+        // 中央播放键：暂停时出现，就是一个半透明圆润三角，不套圆圈
         if (paused && scrubMs == null) {
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .size(84.dp)
-                    .background(Color(0x88000000), CircleShape)
-                    .clickable { player.play() },
+                    .clickable { player.play() }
+                    .padding(24.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(text = "▶", fontSize = 34.sp, color = Color.White)
+                Text(
+                    text = "▶",
+                    fontSize = 64.sp,
+                    color = Color(0xCCFFFFFF),
+                )
             }
         }
 
@@ -451,15 +468,32 @@ fun PlayerScreen(
             }
         }
 
-        // 右下角：常态网速
-        if (!buffering || !osdVisible) {
+        // 右下角网速：菜单显示时让位给进度条，只在菜单收起时出现
+        if (!osdVisible) {
             Text(
                 text = formatSpeed(speedKb),
                 fontSize = 12.sp,
                 color = Color(0x99FFFFFF),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 24.dp, bottom = if (osdVisible) 96.dp else 16.dp),
+                    .padding(end = 16.dp, bottom = 14.dp),
+            )
+
+            // 菜单收起时，底部贴边显示一条纯进度线（没有圆点）
+            val lineFraction = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .background(Color(0x33FFFFFF)),
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth(lineFraction)
+                    .height(3.dp)
+                    .background(TvBoxColors.Accent),
             )
         }
 
@@ -468,17 +502,21 @@ fun PlayerScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(horizontal = 32.dp, vertical = 20.dp),
+                    .padding(horizontal = 16.dp, vertical = 18.dp),
             ) {
                 val actions = listOf(
                     PlayerAction("上集", episodes.isNotEmpty() && currentIndex > 0 && !switching) { goEpisode(currentIndex - 1) },
                     PlayerAction("下集", episodes.isNotEmpty() && currentIndex in 0 until episodes.size - 1 && !switching) { goEpisode(currentIndex + 1) },
                     PlayerAction("选集", episodes.isNotEmpty()) { showEpisodes = true },
                     PlayerAction(if (switching) "刷新中…" else "刷新", !switching) { refresh() },
-                    PlayerAction(String.format("%.2f×", speed), true) {
+                    PlayerAction(String.format("%.2f", speed), true) {
                         val next = SPEED_STEPS[(SPEED_STEPS.indexOf(speed).coerceAtLeast(0) + 1) % SPEED_STEPS.size]
                         speed = next
-                        Toast.makeText(context, "倍速 " + String.format("%.2f×", next), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "倍速 " + String.format("%.2f", next), Toast.LENGTH_SHORT).show()
+                    },
+                    PlayerAction(if (hardware) "硬解" else "软解", true) {
+                        restorePosition = runCatching { player.currentPosition }.getOrDefault(-1L)
+                        hardware = !hardware
                     },
                     PlayerAction(if (originalSize) "原始" else "铺满", true) { originalSize = !originalSize },
                     PlayerAction("字幕", true) { trackDialog = C.TRACK_TYPE_TEXT },
@@ -493,16 +531,12 @@ fun PlayerScreen(
                     PlayerAction("EXO", true) {
                         Toast.makeText(context, "播放内核：ExoPlayer（当前唯一内核）", Toast.LENGTH_SHORT).show()
                     },
-                    PlayerAction(if (hardware) "硬解" else "软解", true) {
-                        restorePosition = runCatching { player.currentPosition }.getOrDefault(-1L)
-                        hardware = !hardware
-                    },
                 )
                 val firstEnabled = actions.indexOfFirst { it.enabled }.coerceAtLeast(0)
 
                 LazyRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     itemsIndexed(items = actions) { index, action ->
                         PlayerActionChip(
@@ -621,11 +655,11 @@ private fun PlayerActionChip(
                 },
                 shape,
             )
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 10.dp, vertical = 7.dp),
     ) {
         Text(
             text = text,
-            fontSize = 14.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             color = if (!enabled) Color(0x66FFFFFF) else Color.White,
             maxLines = 1,
@@ -908,6 +942,28 @@ private fun formatTime(ms: Long): String {
     } else {
         String.format("%02d:%02d", minutes, seconds)
     }
+}
+
+/** 右上角时钟：每 10 秒刷一次就够了。 */
+@Composable
+private fun rememberClockText(): String {
+    var text by remember { mutableStateOf(currentClock()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            text = currentClock()
+            delay(10_000)
+        }
+    }
+    return text
+}
+
+private fun currentClock(): String {
+    val calendar = java.util.Calendar.getInstance()
+    return String.format(
+        "%02d:%02d",
+        calendar.get(java.util.Calendar.HOUR_OF_DAY),
+        calendar.get(java.util.Calendar.MINUTE),
+    )
 }
 
 /** 是不是电视/盒子：决定走触摸交互还是遥控器交互。 */
