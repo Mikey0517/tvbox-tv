@@ -107,6 +107,8 @@ fun DetailScreen(
     status: LoadStatus,
     detail: VodDetail?,
     siteHits: List<SiteHit>,
+    isFavorite: Boolean = false,
+    onToggleFavorite: () -> Unit = {},
     resolvePlay: suspend (VodFlag, VodEpisode) -> String,
     onPlay: (VodFlag, VodEpisode) -> Unit,
     onSwitchSite: (SiteHit) -> Unit,
@@ -277,7 +279,20 @@ fun DetailScreen(
                 // 2. 线路
                 if (flags.isNotEmpty()) {
                     Spacer(Modifier.height(16.dp))
-                    DetailLabel("线路")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        DetailLabel("线路")
+                        Spacer(Modifier.weight(1f))
+                        TvChip(
+                            text = if (isFavorite) "已收藏" else "收藏",
+                            selected = isFavorite,
+                            requester = remember { FocusRequester() },
+                            small = true,
+                            onClick = onToggleFavorite,
+                        )
+                    }
                     Spacer(Modifier.height(8.dp))
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),

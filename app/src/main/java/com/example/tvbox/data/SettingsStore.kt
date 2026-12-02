@@ -27,6 +27,12 @@ class SettingsStore(context: Context) {
     /** 上次选中的 spider（站点 key），下次启动直接恢复。 */
     val spiderKey: Flow<String> = dataStore.data.map { it[KEY_SPIDER_KEY].orEmpty() }
 
+    /** 播放设置：默认硬解、默认倍速、片头跳过秒数、片尾提前秒数。 */
+    val playbackHardware: Flow<Boolean> = dataStore.data.map { it[KEY_PLAY_HW] != "0" }
+    val playbackSpeed: Flow<String> = dataStore.data.map { it[KEY_PLAY_SPEED].orEmpty() }
+    val skipIntroSec: Flow<String> = dataStore.data.map { it[KEY_SKIP_INTRO].orEmpty() }
+    val skipOutroSec: Flow<String> = dataStore.data.map { it[KEY_SKIP_OUTRO].orEmpty() }
+
     /** 用户手填的直播源地址 / 壁纸地址，覆盖配置里的值。 */
     val livesOverride: Flow<String> = dataStore.data.map { it[KEY_LIVES].orEmpty() }
     val wallpaperOverride: Flow<String> = dataStore.data.map { it[KEY_WALLPAPER].orEmpty() }
@@ -36,6 +42,30 @@ class SettingsStore(context: Context) {
     suspend fun readServerUrl(): String = serverUrl.first()
 
     suspend fun readSpiderKey(): String = spiderKey.first()
+
+    suspend fun readPlaybackHardware(): Boolean = playbackHardware.first()
+
+    suspend fun savePlaybackHardware(value: Boolean) {
+        dataStore.edit { preferences -> preferences[KEY_PLAY_HW] = if (value) "1" else "0" }
+    }
+
+    suspend fun readPlaybackSpeed(): String = playbackSpeed.first()
+
+    suspend fun savePlaybackSpeed(value: String) {
+        dataStore.edit { preferences -> preferences[KEY_PLAY_SPEED] = value }
+    }
+
+    suspend fun readSkipIntroSec(): String = skipIntroSec.first()
+
+    suspend fun saveSkipIntroSec(value: String) {
+        dataStore.edit { preferences -> preferences[KEY_SKIP_INTRO] = value }
+    }
+
+    suspend fun readSkipOutroSec(): String = skipOutroSec.first()
+
+    suspend fun saveSkipOutroSec(value: String) {
+        dataStore.edit { preferences -> preferences[KEY_SKIP_OUTRO] = value }
+    }
 
     suspend fun readLivesOverride(): String = livesOverride.first()
 
@@ -71,6 +101,10 @@ class SettingsStore(context: Context) {
         val KEY_CONFIG_URL = stringPreferencesKey("config_url")
         val KEY_SERVER_URL = stringPreferencesKey("server_url")
         val KEY_SPIDER_KEY = stringPreferencesKey("spider_key")
+        val KEY_PLAY_HW = stringPreferencesKey("play_hardware")
+        val KEY_PLAY_SPEED = stringPreferencesKey("play_speed")
+        val KEY_SKIP_INTRO = stringPreferencesKey("skip_intro_sec")
+        val KEY_SKIP_OUTRO = stringPreferencesKey("skip_outro_sec")
         val KEY_LIVES = stringPreferencesKey("lives_override")
         val KEY_WALLPAPER = stringPreferencesKey("wallpaper_override")
     }

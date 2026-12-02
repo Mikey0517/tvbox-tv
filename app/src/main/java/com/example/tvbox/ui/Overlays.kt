@@ -25,7 +25,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -325,6 +327,79 @@ fun SynopsisOverlay(
                     fontSize = 14.sp,
                     lineHeight = 21.sp,
                     color = TvBoxColors.TextSecondary,
+                )
+            }
+        }
+    }
+}
+
+/** 推送：粘贴一个配置地址直接应用（等价于在设置里改点播地址并重新加载）。 */
+@Composable
+fun PushOverlay(
+    onApply: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    BackHandler { onDismiss() }
+
+    var text by remember { mutableStateOf("") }
+    val fieldRequester = remember { FocusRequester() }
+    val scrimSource = remember { MutableInteractionSource() }
+    val innerSource = remember { MutableInteractionSource() }
+
+    LaunchedEffect(Unit) { requestFocusWhenReady(fieldRequester) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0x99000000))
+            .clickable(interactionSource = scrimSource, indication = null, onClick = onDismiss),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier
+                .width(760.dp)
+                .background(TvBoxColors.Surface, RoundedCornerShape(6.dp))
+                .clickable(interactionSource = innerSource, indication = null) {}
+                .padding(20.dp),
+        ) {
+            Text(text = "推送配置", fontSize = 16.sp, color = TvBoxColors.TextPrimary)
+            Spacer(Modifier.height(10.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(TvBoxColors.BackgroundElevated, RoundedCornerShape(4.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                if (text.isEmpty()) {
+                    Text(text = "粘贴配置 JSON 地址", fontSize = 14.sp, color = TvBoxColors.TextMuted)
+                }
+                androidx.compose.foundation.text.BasicTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(
+                        color = TvBoxColors.TextPrimary,
+                        fontSize = 14.sp,
+                    ),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(TvBoxColors.Accent),
+                    modifier = Modifier.fillMaxWidth().focusRequester(fieldRequester),
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TvChip(
+                    text = "应用",
+                    selected = true,
+                    requester = remember { FocusRequester() },
+                    small = true,
+                    onClick = { if (text.isNotBlank()) onApply(text.trim()) },
+                )
+                TvChip(
+                    text = "取消",
+                    selected = false,
+                    requester = remember { FocusRequester() },
+                    small = true,
+                    onClick = onDismiss,
                 )
             }
         }

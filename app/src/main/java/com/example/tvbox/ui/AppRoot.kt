@@ -12,6 +12,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.example.tvbox.BuildConfig
+import com.example.tvbox.data.FavoriteItem
+import com.example.tvbox.data.FavoritesStore
 import com.example.tvbox.data.HistoryStore
 import com.example.tvbox.data.LiveChannel
 import com.example.tvbox.data.LivePlaylist
@@ -51,6 +53,9 @@ sealed interface LoadStatus {
 private sealed interface Screen {
     data object Home : Screen
     data object Settings : Screen
+    data object Favorites : Screen
+    data object PlaybackSettings : Screen
+    data object History : Screen
     data object Site : Screen
     data class Detail(val siteKey: String, val vodId: String, val vodName: String = "") : Screen
     data class Player(
@@ -73,11 +78,18 @@ fun TvBoxApp() {
     val settings = remember { SettingsStore(context.applicationContext) }
     val watchStore = remember { WatchHistoryStore(context.applicationContext) }
     val historyStore = remember { HistoryStore(context.applicationContext) }
+    val favoritesStore = remember { FavoritesStore(context.applicationContext) }
     val scope = rememberCoroutineScope()
 
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
     var configUrl by remember { mutableStateOf("") }
     var configHistory by remember { mutableStateOf<List<String>>(emptyList()) }
+    var favorites by remember { mutableStateOf<List<FavoriteItem>>(emptyList()) }
+    var showPush by remember { mutableStateOf(false) }
+    var playHardware by remember { mutableStateOf(true) }
+    var playSpeed by remember { mutableStateOf("1.00") }
+    var skipIntroSec by remember { mutableStateOf("0") }
+    var skipOutroSec by remember { mutableStateOf("0") }
     var livesOverride by remember { mutableStateOf("") }
     var wallpaperOverride by remember { mutableStateOf("") }
     var liveHistory by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -119,6 +131,8 @@ fun TvBoxApp() {
     var liveStatus by remember { mutableStateOf<LoadStatus>(LoadStatus.Idle) }
 
     fun siteOf(key: String): TvBoxSite? = config?.sites?.firstOrNull { it.key == key }
+
+    fun siteNames(): Map<String, String> = config?.sites?.associate { it.key to it.name }.orEmpty()
 
     fun looksLikeJson(text: String): Boolean {
         val head = text.trimStart().firstOrNull() ?: return false
@@ -357,6 +371,11 @@ fun TvBoxApp() {
 
     LaunchedEffect(Unit) {
         recent = watchStore.recent()
+        favorites = runCatching { favoritesStore.list() }.getOrDefault(emptyList())
+        playHardware = runCatching { settings.readPlaybackHardware() }.getOrDefault(true)
+        playSpeed = runCatching { settings.readPlaybackSpeed() }.getOrDefault("1.00").ifBlank { "1.00" }
+        skipIntroSec = runCatching { settings.readSkipIntroSec() }.getOrDefault("0").ifBlank { "0" }
+        skipOutroSec = runCatching { settings.readSkipOutroSec() }.getOrDefault("0").ifBlank { "0" }
         livesOverride = runCatching { settings.readLivesOverride() }.getOrDefault("")
         wallpaperOverride = runCatching { settings.readWallpaperOverride() }.getOrDefault("")
         configHistory = runCatching { historyStore.configHistory() }.getOrDefault(emptyList())
@@ -398,6 +417,7 @@ fun TvBoxApp() {
                 homeItems = home?.items.orEmpty(),
                 categoryItems = categoryItems,
                 recent = recent,
+                siteNames = siteNames(),
                 // 冷启动时 config 还没回来也算 loading：否则站点名/分类会先闪一段空白或空提示
                 loading = categoryLoading ||
                     configStatus is LoadStatus.Loading ||
@@ -423,6 +443,9 @@ fun TvBoxApp() {
                 onPickSpider = { showSpiderPicker = true },
                 onOpenLive = { showLivePicker = true },
                 onSearch = { showSearch = true },
+                onOpenFavorites = { screen = Screen.Favorites },
+                onOpenHistory = { screen = Screen.History },
+                onPush = { showPush = true },
                 onOpenSettings = { screen = Screen.Settings },
                 onSelectCategory = { category ->
                     if (category.typeId == HOME_TAB_ID) {
@@ -488,7 +511,54 @@ fun TvBoxApp() {
                         toast(if (url.isBlank()) "已清空壁纸地址" else "已保存壁纸地址")
                     }
                 },
+                onOpenPlaybackSettings = { screen = Screen.PlaybackSettings },
                 onNotImplemented = { name -> toast("「" + name + "」暂未实现，先保留入口") },
+                onBack = { screen = Screen.Home },
+            )
+
+            Screen.PlaybackSettings -> PlaybackSettingsScreen(
+                hardware = playHardware,
+                speed = playSpeed,
+                skipIntroSec = skipIntroSec,
+                skipOutroSec = skipOutroSec,
+                onHardware = { value ->
+                    playHardware = value
+                    scope.launch { settings.savePlaybackHardware(value) }
+                },
+                onSpeed = { value ->
+                    playSpeed = value
+                    scope.launch { settings.savePlaybackSpeed(value) }
+                },
+                onSkipIntro = { value ->
+                    skipIntroSec = value
+                    scope.launch { settings.saveSkipIntroSec(value) }
+                },
+                onSkipOutro = { value ->
+                    skipOutroSec = value
+                    scope.launch { settings.saveSkipOutroSec(value) }
+                },
+                onBack = { screen = Screen.Settings },
+            )
+
+            Screen.Favorites -> LibraryScreen(
+                title = "收藏（" + favorites.size + "）",
+                emptyText = "还没有收藏，进详情页点一下「收藏」",
+                cards = favorites.map { it.toLibraryCard(siteNames()) },
+                onOpen = { card ->
+                    val site = siteOf(card.siteKey)
+                    if (site != null) openDetail(site, card.vodId, card.item.name) else toast("该站点不在当前配置里")
+                },
+                onBack = { screen = Screen.Home },
+            )
+
+            Screen.History -> LibraryScreen(
+                title = "历史（" + recent.size + "）",
+                emptyText = "还没有观看记录",
+                cards = recent.map { it.toLibraryCard(siteNames()) },
+                onOpen = { card ->
+                    val site = siteOf(card.siteKey)
+                    if (site != null) openDetail(site, card.vodId, card.item.name) else toast("该站点不在当前配置里")
+                },
                 onBack = { screen = Screen.Home },
             )
 
@@ -557,6 +627,29 @@ fun TvBoxApp() {
                     status = detailStatus,
                     detail = detail,
                     siteHits = siteHits,
+                    isFavorite = favorites.any { it.siteKey == current.siteKey && it.vodId == current.vodId },
+                    onToggleFavorite = {
+                        val name = detail?.name.orEmpty()
+                        if (name.isBlank()) {
+                            toast("详情还没加载完")
+                        } else {
+                            scope.launch {
+                                val added = favoritesStore.toggle(
+                                    FavoriteItem(
+                                        siteKey = current.siteKey,
+                                        vodId = current.vodId,
+                                        name = name,
+                                        pic = detail?.pic.orEmpty(),
+                                        typeName = detail?.typeName.orEmpty(),
+                                        remarks = detail?.year.orEmpty(),
+                                        at = System.currentTimeMillis(),
+                                    ),
+                                )
+                                favorites = favoritesStore.list()
+                                toast(if (added) "已收藏「" + name + "」" else "已取消收藏")
+                            }
+                        }
+                    },
                     resolvePlay = { flag, episode ->
                         val target = site ?: throw IllegalStateException("站点已失效，回首页重进")
                         playUrlFor(target, flag, episode)
@@ -592,6 +685,10 @@ fun TvBoxApp() {
                 episodeIndex = current.episodeIndex,
                 // 片头/片尾按「这部片」存，所有集数共用
                 markKey = current.siteKey + "|" + current.vodId,
+                defaultHardware = playHardware,
+                defaultSpeed = playSpeed.toFloatOrNull() ?: 1f,
+                skipIntroSec = skipIntroSec.toIntOrNull() ?: 0,
+                skipOutroSec = skipOutroSec.toIntOrNull() ?: 0,
                 baseTitle = listOf(detail?.name.orEmpty(), current.flagName)
                     .filter { it.isNotBlank() }
                     .joinToString(" · "),
@@ -638,6 +735,22 @@ fun TvBoxApp() {
                     openHome(site)
                 },
                 onDismiss = { showSpiderPicker = false },
+            )
+        }
+
+        if (showPush) {
+            PushOverlay(
+                onApply = { url ->
+                    showPush = false
+                    scope.launch {
+                        settings.saveConfigUrl(url)
+                        configUrl = url
+                        currentSpider = null
+                        loadConfig(url)
+                        toast("已推送配置：" + url.take(40))
+                    }
+                },
+                onDismiss = { showPush = false },
             )
         }
 

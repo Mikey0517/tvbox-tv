@@ -57,6 +57,10 @@ fun PosterCard(
     requester: FocusRequester,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 左上角站点角标（参考 App 是红底白字）。 */
+    siteLabel: String? = null,
+    /** 底部绿色「上次看到…」条。 */
+    progressLabel: String? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
@@ -130,36 +134,69 @@ fun PosterCard(
             )
         }
 
-        // 底部压暗 + 片名（标题直接叠在海报上，避免卡片过高把标题挤出屏幕）
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000))),
-                    RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp),
-                )
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-        ) {
-            Column {
-                Text(
-                    text = item.name,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    // 叠在黑色渐变上，固定白色
-                    color = TvBoxColors.OnMedia,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    lineHeight = 16.sp,
-                )
-                if (item.remarks.isNotBlank()) {
+        // 底部：片名（叠在压暗渐变上）+ 可选绿色「上次看到…」条
+        Column(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000))))
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+            ) {
+                Column {
                     Text(
-                        text = item.remarks.take(10),
+                        text = item.name,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        // 叠在黑色渐变上，固定白色
+                        color = TvBoxColors.OnMedia,
+                        maxLines = if (progressLabel != null) 1 else 2,
+                        overflow = TextOverflow.Ellipsis,
+                        lineHeight = 16.sp,
+                    )
+                    if (progressLabel == null && item.remarks.isNotBlank()) {
+                        Text(
+                            text = item.remarks.take(10),
+                            fontSize = 11.sp,
+                            color = Color(0xFF86D8E6),
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+            if (progressLabel != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF1E6733))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                ) {
+                    Text(
+                        text = "上次看到" + progressLabel,
                         fontSize = 11.sp,
-                        color = Color(0xFF86D8E6),
+                        color = TvBoxColors.OnMedia,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+        }
+
+        // 左上角站点角标（红底白字，和参考 App 一致）
+        if (siteLabel != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(6.dp)
+                    .background(Color(0xFFE84332), RoundedCornerShape(3.dp))
+                    .padding(horizontal = 5.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    text = siteLabel,
+                    fontSize = 10.sp,
+                    color = TvBoxColors.OnMedia,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
 

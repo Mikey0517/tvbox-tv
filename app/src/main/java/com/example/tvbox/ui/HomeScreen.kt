@@ -9,6 +9,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -84,12 +92,17 @@ fun HomeScreen(
     homeItems: List<VodItem>,
     categoryItems: List<VodItem>,
     recent: List<WatchRecord>,
+    /** 站点 key -> 名字，最近观看卡片左上角的角标用。 */
+    siteNames: Map<String, String> = emptyMap(),
     loading: Boolean,
     errorText: String? = null,
     onRetry: () -> Unit = {},
     onPickSpider: () -> Unit,
     onOpenLive: () -> Unit,
     onSearch: () -> Unit,
+    onOpenFavorites: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onPush: () -> Unit,
     onOpenSettings: () -> Unit,
     onSelectCategory: (VodCategory) -> Unit,
     onOpenVod: (VodItem) -> Unit,
@@ -99,6 +112,9 @@ fun HomeScreen(
     val liveRequester = remember { FocusRequester() }
     val searchRequester = remember { FocusRequester() }
     val settingsRequester = remember { FocusRequester() }
+    val favoritesRequester = remember { FocusRequester() }
+    val historyRequester = remember { FocusRequester() }
+    val pushRequester = remember { FocusRequester() }
     val listState = rememberLazyListState()
     val categoryRequesters = remember { mutableMapOf<String, FocusRequester>() }
     val posterRequesters = remember { mutableMapOf<String, FocusRequester>() }
@@ -192,13 +208,16 @@ fun HomeScreen(
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically(),
             ) {
-                Row(
+                LazyRow(
                     modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    TvChip(text = "直播", selected = false, requester = liveRequester, onClick = onOpenLive, radius = 8.dp)
-                    TvChip(text = "搜索", selected = false, requester = searchRequester, onClick = onSearch, radius = 8.dp)
-                    TvChip(text = "设置", selected = false, requester = settingsRequester, onClick = onOpenSettings, radius = 8.dp)
+                    item { QuickAction("直播", Icons.Filled.LiveTv, liveRequester, onOpenLive) }
+                    item { QuickAction("搜索", Icons.Filled.Search, searchRequester, onSearch) }
+                    item { QuickAction("收藏", Icons.Filled.Star, favoritesRequester, onOpenFavorites) }
+                    item { QuickAction("推送", Icons.Filled.CloudUpload, pushRequester, onPush) }
+                    item { QuickAction("历史", Icons.Filled.History, historyRequester, onOpenHistory) }
+                    item { QuickAction("设置", Icons.Filled.Settings, settingsRequester, onOpenSettings) }
                 }
             }
 
@@ -235,6 +254,9 @@ fun HomeScreen(
                                             ),
                                             requester = posterRequesters.getOrPut("recent-" + record.vodId) { FocusRequester() },
                                             modifier = Modifier.width(cardWidth),
+                                            siteLabel = siteNames[record.siteKey] ?: record.siteKey,
+                                            progressLabel = record.episode.substringAfterLast("·").trim()
+                                                .ifBlank { record.episode },
                                             onClick = { onOpenRecent(record) },
                                         )
                                     }
@@ -410,6 +432,36 @@ private fun SectionLabel(text: String) {
         color = TvBoxColors.TextSecondary,
         modifier = Modifier.padding(bottom = 8.dp),
     )
+}
+
+/** 工具栏上的一个大按钮：图标 + 文字（参考 App 的直播/搜索/收藏/推送/历史/设置）。 */
+@Composable
+private fun QuickAction(
+    label: String,
+    icon: ImageVector,
+    requester: FocusRequester,
+    onClick: () -> Unit,
+) {
+    TvTile(
+        // 6 个按钮要在一屏里放得下（手机 800dp 宽也放得下）
+        modifier = Modifier.width(120.dp).height(52.dp),
+        onClick = onClick,
+        requester = requester,
+        contentPadding = PaddingValues(horizontal = 12.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            androidx.tv.material3.Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = TvBoxColors.TextSecondary,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(text = label, fontSize = 14.sp, color = TvBoxColors.TextSecondary, maxLines = 1)
+        }
+    }
 }
 
 /** 左上角站点标题（点击弹出列表）。 */

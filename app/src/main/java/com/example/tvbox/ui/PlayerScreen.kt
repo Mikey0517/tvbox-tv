@@ -126,6 +126,10 @@ fun PlayerScreen(
     episodes: List<VodEpisode> = emptyList(),
     episodeIndex: Int = -1,
     markKey: String = "",
+    defaultHardware: Boolean = true,
+    defaultSpeed: Float = 1f,
+    skipIntroSec: Int = 0,
+    skipOutroSec: Int = 0,
     /** 切集时左上角标题要跟着变：片名 · 线路，后面自动补当前集名。 */
     baseTitle: String = "",
     resolvePlay: (suspend (VodEpisode) -> PlaybackSource)? = null,
@@ -138,7 +142,7 @@ fun PlayerScreen(
     var currentUrl by remember(url) { mutableStateOf(url) }
     var currentHeaders by remember(url) { mutableStateOf(headers) }
     var currentIndex by remember(url) { mutableIntStateOf(episodeIndex) }
-    var hardware by remember { mutableStateOf(true) }
+    var hardware by remember { mutableStateOf(defaultHardware) }
     var restorePosition by remember { mutableLongStateOf(-1L) }
 
     var osdVisible by remember { mutableStateOf(true) }
@@ -155,7 +159,7 @@ fun PlayerScreen(
     var videoAspect by remember { mutableFloatStateOf(16f / 9f) }
     // 默认按视频原始比例显示（不裁切）
     var originalSize by remember { mutableStateOf(true) }
-    var speed by remember { mutableFloatStateOf(1f) }
+    var speed by remember { mutableFloatStateOf(defaultSpeed) }
     var repeatOne by remember { mutableStateOf(false) }
     var scrubMs by remember { mutableStateOf<Long?>(null) }
 
@@ -225,6 +229,9 @@ fun PlayerScreen(
             } else if (introMs > 0) {
                 // 片头标记：每集都从这个位置开始
                 player.seekTo(introMs)
+            } else if (skipIntroSec > 0) {
+                // 没记过标记时，用播放设置里的默认片头跳过
+                player.seekTo(skipIntroSec * 1000L)
             }
             player.prepare()
             player.playWhenReady = true
@@ -262,7 +269,12 @@ fun PlayerScreen(
             positionMs = runCatching { player.currentPosition }.getOrDefault(0L)
             durationMs = runCatching { player.duration }.getOrDefault(0L).coerceAtLeast(0L)
             // 片尾标记：播到这个点就直接进下一集（只在有下一集时跳，避免最后一集死循环）
-            if (outroMs > 0 && positionMs >= outroMs &&
+            val outroLimit = when {
+                outroMs > 0 -> outroMs
+                skipOutroSec > 0 && durationMs > 0 -> durationMs - skipOutroSec * 1000L
+                else -> -1L
+            }
+            if (outroLimit > 0 && positionMs >= outroLimit &&
                 currentIndex in 0 until episodes.size - 1 &&
                 outroSkippedFor != currentIndex
             ) {

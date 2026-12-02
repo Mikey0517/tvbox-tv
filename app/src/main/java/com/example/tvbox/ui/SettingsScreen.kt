@@ -86,6 +86,7 @@ fun SettingsScreen(
     onSaveWallpaper: (String) -> Unit,
     onPickConfigHistory: (String) -> Unit,
     onPickLiveHistory: (String) -> Unit,
+    onOpenPlaybackSettings: () -> Unit,
     onNotImplemented: (String) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -155,7 +156,7 @@ fun SettingsScreen(
                 }
 
                 SettingRow(Modifier.fillMaxWidth().weight(1f),
-                    left = { SettingTile("播放设置") { onNotImplemented("播放设置") } },
+                    left = { SettingTile("播放设置") { onOpenPlaybackSettings() } },
                     right = { SettingTile("弹幕设置") { onNotImplemented("弹幕设置") } },
                 )
                 SettingRow(Modifier.fillMaxWidth().weight(1f),
