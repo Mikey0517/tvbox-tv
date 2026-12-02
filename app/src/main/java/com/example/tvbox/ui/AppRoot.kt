@@ -426,50 +426,64 @@ fun TvBoxApp() {
             )
 
             Screen.Settings -> SettingsScreen(
-                initialUrl = configUrl,
-                initialServerUrl = serverUrl,
+                configUrl = configUrl,
+                serverUrl = serverUrl,
+                livesSummary = config?.lives
+                    ?.map { it.name }
+                    ?.filter { it.isNotBlank() }
+                    ?.take(4)
+                    ?.joinToString("、")
+                    .orEmpty(),
+                wallpaper = config?.wallpaper.orEmpty(),
                 status = configStatus,
-                config = config,
-                serverTestResult = serverTestResult,
-                onTest = { server ->
-                    if (server.isBlank()) {
-                        serverTestResult = "先填服务器地址，再点测试"
-                    } else {
-                        serverTestResult = "正在测试 " + server + " …"
-                        scope.launch {
-                            runCatching {
-                                withContext(Dispatchers.IO) { UpdateChecker.check(server, BuildConfig.VERSION_CODE) }
-                            }.onSuccess { info ->
-                                serverTestResult = if (info == null) {
-                                    "服务器 OK：当前已是最新版本（" + BuildConfig.VERSION_NAME + "）"
-                                } else {
-                                    "服务器 OK：可更新到 " + info.versionName + "（" + info.versionCode + "）"
-                                }
-                            }.onFailure { e ->
-                                serverTestResult = "服务器不可用：" + (e.message ?: e.toString())
-                            }
-                        }
-                    }
-                },
-                onSave = { url, server ->
+                onSaveConfigUrl = { url ->
                     scope.launch {
                         settings.saveConfigUrl(url)
-                        settings.saveServerUrl(server)
                         configUrl = url
-                        serverUrl = server
-                        serverTestResult = null
                         currentSpider = null
                         loadConfig(url)
-                        if (server.isNotBlank()) {
+                        toast("已保存配置源，正在重新加载")
+                    }
+                },
+                onReload = {
+                    scope.launch {
+                        currentSpider = null
+                        loadConfig(configUrl)
+                        toast("正在重新加载配置")
+                    }
+                },
+                onSaveServerUrl = { server ->
+                    scope.launch {
+                        settings.saveServerUrl(server)
+                        serverUrl = server
+                        toast(if (server.isBlank()) "已清空更新服务器" else "已保存更新服务器")
+                    }
+                },
+                onTestServer = { server ->
+                    if (server.isBlank()) {
+                        toast("先填服务器地址再测试")
+                    } else {
+                        scope.launch {
                             runCatching {
                                 withContext(Dispatchers.IO) {
                                     UpdateChecker.check(server, BuildConfig.VERSION_CODE)
                                 }
-                            }.onSuccess { updateInfo = it }
+                            }.onSuccess { info ->
+                                toast(
+                                    if (info == null) {
+                                        "服务器正常：已是最新版本"
+                                    } else {
+                                        "服务器正常：可更新到 " + info.versionName
+                                    },
+                                )
+                                if (info != null) updateInfo = info
+                            }.onFailure { e ->
+                                toast("服务器不可用：" + (e.message ?: ""))
+                            }
                         }
-                        screen = Screen.Home
                     }
                 },
+                onNotImplemented = { name -> toast("「" + name + "」暂未实现，先保留入口") },
                 onBack = { screen = Screen.Home },
             )
 

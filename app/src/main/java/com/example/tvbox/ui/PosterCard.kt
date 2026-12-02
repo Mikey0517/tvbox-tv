@@ -146,7 +146,8 @@ fun PosterCard(
                     text = item.name,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
-                    color = TvBoxColors.TextPrimary,
+                    // 叠在黑色渐变上，固定白色
+                    color = TvBoxColors.OnMedia,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     lineHeight = 16.sp,
@@ -155,7 +156,7 @@ fun PosterCard(
                     Text(
                         text = item.remarks.take(10),
                         fontSize = 11.sp,
-                        color = TvBoxColors.Accent,
+                        color = Color(0xFF86D8E6),
                         maxLines = 1,
                     )
                 }

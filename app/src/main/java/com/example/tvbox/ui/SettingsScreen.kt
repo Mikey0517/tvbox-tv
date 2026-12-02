@@ -3,6 +3,10 @@ package com.example.tvbox.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,24 +14,26 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -37,44 +43,58 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
-import com.example.tvbox.data.TvBoxConfig
+import com.example.tvbox.BuildConfig
 import com.example.tvbox.ui.theme.TvBoxColors
 import com.example.tvbox.ui.theme.TvBoxDimens
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
- * 设置页：配置源地址 + 服务器地址（更新检查）+ 连接测试。
- * 手机上可以直接点输入框；电视上用遥控器 ↓ 在字段/按钮之间移动。
+ * 设置页：按参考截图做成「大块磁贴」的样子。
+ *
+ *   ┌ 点播   [配置地址输入框]            ⌂ ⟳ ┐
+ *   ┌ 直播   [当前直播源]                ⌂ ⟳ ┐
+ *   ┌ 壁纸   [当前壁纸地址]              ⌂ ⟳ ┐
+ *   ┌ 播放设置 ┐┌ 弹幕设置 ┐
+ *   ┌ 个性设置 ┐┌ Proxy   ┐
+ *   ┌ 备份 手动 ┐┌ 恢复   ┐
+ *   ┌ 缓存 80.5MB ┐┌ DoH 系统 ┐
+ *   ┌ 版本 1.0.4 ┐┌ 关于   ┐
+ *
+ * 除「点播 / 版本 / 缓存」外都先保留入口（点了给一句提示），
+ * 对应截图里那些还没实现的功能。
  */
 @Composable
 fun SettingsScreen(
-    initialUrl: String,
-    initialServerUrl: String,
+    configUrl: String,
+    serverUrl: String,
+    livesSummary: String,
+    wallpaper: String,
     status: LoadStatus,
-    config: TvBoxConfig?,
-    serverTestResult: String?,
-    onSave: (String, String) -> Unit,
-    onTest: (String) -> Unit,
+    onSaveConfigUrl: (String) -> Unit,
+    onReload: () -> Unit,
+    onSaveServerUrl: (String) -> Unit,
+    onTestServer: (String) -> Unit,
+    onNotImplemented: (String) -> Unit,
     onBack: () -> Unit,
 ) {
     BackHandler { onBack() }
-    LaunchedEffect(Unit) { android.util.Log.d("TvBoxNav", "Settings composed") }
 
-    var url by remember { mutableStateOf(initialUrl) }
-    var serverUrl by remember { mutableStateOf(initialServerUrl) }
+    val context = LocalContext.current
+    var urlText by remember(configUrl) { mutableStateOf(configUrl) }
+    var serverText by remember(serverUrl) { mutableStateOf(serverUrl) }
 
-    val fieldRequester = remember { FocusRequester() }
-    val serverRequester = remember { FocusRequester() }
-    val saveRequester = remember { FocusRequester() }
-    val testRequester = remember { FocusRequester() }
-    val backRequester = remember { FocusRequester() }
-
-    LaunchedEffect(Unit) { requestFocusWhenReady(fieldRequester) }
+    val cacheSize by produceState(initialValue = "…") {
+        value = withContext(Dispatchers.IO) { formatSize(dirSize(context.cacheDir)) }
+    }
 
     TvFocusScrolling {
         Column(
@@ -82,160 +102,306 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .background(TvBoxColors.Background)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))
-                .padding(
-                    start = TvBoxDimens.ScreenPadding,
-                    end = TvBoxDimens.ScreenPadding,
-                    top = 20.dp,
-                    bottom = 14.dp,
-                ),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = TvBoxDimens.ScreenPadding, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            TvTopBar(
-                title = "设置",
-                subtitle = "配置源与更新服务器",
-                status = when (status) {
-                    is LoadStatus.Loading -> "加载中…"
-                    is LoadStatus.Error -> "加载失败"
-                    else -> ""
+            // 点播：配置源
+            InputTile(
+                label = "点播",
+                value = urlText,
+                onValueChange = { urlText = it },
+                placeholder = "配置 JSON 地址",
+                primaryGlyph = "⌂",
+                secondaryGlyph = "⟳",
+                onPrimary = { onSaveConfigUrl(urlText) },
+                onSecondary = { onReload() },
+            )
+
+            // 直播
+            InfoTile(
+                label = "直播",
+                value = livesSummary.ifBlank { "配置里没有直播源" },
+                primaryGlyph = "⌂",
+                secondaryGlyph = "⟳",
+                onPrimary = { onNotImplemented("直播源切换") },
+                onSecondary = { onNotImplemented("直播源刷新") },
+            )
+
+            // 壁纸
+            InfoTile(
+                label = "壁纸",
+                value = wallpaper.ifBlank { "未设置壁纸" },
+                primaryGlyph = "⌂",
+                secondaryGlyph = "⟳",
+                onPrimary = { onNotImplemented("壁纸设置") },
+                onSecondary = { onNotImplemented("壁纸刷新") },
+            )
+
+            // 两列网格
+            SettingRow(
+                left = { SettingTile("播放设置") { onNotImplemented("播放设置") } },
+                right = { SettingTile("弹幕设置") { onNotImplemented("弹幕设置") } },
+            )
+            SettingRow(
+                left = { SettingTile("个性设置") { onNotImplemented("个性设置") } },
+                right = { SettingTile("Proxy") { onNotImplemented("Proxy") } },
+            )
+            SettingRow(
+                left = { SettingTile("备份", value = "手动") { onNotImplemented("备份") } },
+                right = { SettingTile("恢复") { onNotImplemented("恢复") } },
+            )
+            SettingRow(
+                left = { SettingTile("缓存", value = cacheSize) { onNotImplemented("缓存清理") } },
+                right = { SettingTile("DoH", value = "系统") { onNotImplemented("DoH") } },
+            )
+            SettingRow(
+                left = {
+                    SettingTile("版本", value = BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")") {
+                        onNotImplemented("版本")
+                    }
                 },
-                statusColor = if (status is LoadStatus.Error) TvBoxColors.Error else TvBoxColors.TextMuted,
+                right = { SettingTile("关于") { onNotImplemented("关于") } },
             )
 
-            Spacer(Modifier.height(16.dp))
-
-            SettingsField(
-                label = "配置源地址（TVBox 配置 JSON 的 URL）",
-                placeholder = "https://example.com/tvbox.json",
-                value = url,
-                requester = fieldRequester,
-                onValueChange = { url = it },
-                onMoveDown = { serverRequester.requestFocus() },
+            // 更新服务器（截图里没有，但 App 更新要靠它，放最后一行）
+            InputTile(
+                label = "更新服务器",
+                value = serverText,
+                onValueChange = { serverText = it },
+                placeholder = "http://服务器地址:端口（可留空）",
+                primaryGlyph = "✓",
+                secondaryGlyph = "⟳",
+                onPrimary = { onSaveServerUrl(serverText) },
+                onSecondary = { onTestServer(serverText) },
             )
 
-            Spacer(Modifier.height(12.dp))
-
-            SettingsField(
-                label = "服务器地址（可选，用于 App 更新检查）",
-                placeholder = "http://192.168.1.100:8002",
-                value = serverUrl,
-                requester = serverRequester,
-                onValueChange = { serverUrl = it },
-                onMoveDown = { saveRequester.requestFocus() },
-            )
-
-            Spacer(Modifier.height(14.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TvChip(
-                    text = "保存并加载",
-                    selected = true,
-                    requester = saveRequester,
-                    onClick = { onSave(url.trim(), serverUrl.trim()) },
+            if (status is LoadStatus.Error) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "配置加载失败：" + status.message,
+                    fontSize = 13.sp,
+                    color = TvBoxColors.Error,
+                    maxLines = 3,
                 )
-                TvChip(
-                    text = "测试服务器",
-                    selected = false,
-                    requester = testRequester,
-                    onClick = { onTest(serverUrl.trim()) },
-                )
-                TvChip(
-                    text = "返回首页",
-                    selected = false,
-                    requester = backRequester,
-                    onClick = onBack,
-                )
+            } else if (status is LoadStatus.Loading) {
+                Spacer(Modifier.height(4.dp))
+                Text(text = "正在加载配置…", fontSize = 13.sp, color = TvBoxColors.TextMuted)
             }
 
-            Spacer(Modifier.height(14.dp))
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .background(TvBoxColors.BackgroundElevated, RoundedCornerShape(12.dp))
-                    .border(1.dp, TvBoxColors.Border, RoundedCornerShape(12.dp))
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(text = "当前状态", fontSize = 14.sp, color = TvBoxColors.TextMuted)
-
-                when (status) {
-                    is LoadStatus.Loading -> Text("正在拉取配置…", fontSize = 16.sp, color = TvBoxColors.Accent)
-                    is LoadStatus.Error -> Text(status.message, fontSize = 16.sp, color = TvBoxColors.Error)
-                    else -> Unit
-                }
-
-                config?.let { cfg ->
-                    Text(
-                        text = cfg.sites.size.toString() + " 个站点 · " + cfg.groups.size + " 个分组 · 直播 " +
-                            (cfg.lives.size + if (cfg.livesUrl.isNotBlank()) 1 else 0) + " 路 · 解析 " +
-                            cfg.parses.size + " 个",
-                        fontSize = 16.sp,
-                        color = TvBoxColors.TextPrimary,
-                    )
-                    Text(
-                        text = "spider：" + (cfg.spider.ifBlank { "未配置" }),
-                        fontSize = 13.sp,
-                        color = TvBoxColors.TextSecondary,
-                        maxLines = 2,
-                    )
-                }
-
-                serverTestResult?.let {
-                    Text(text = it, fontSize = 15.sp, color = TvBoxColors.Accent, maxLines = 2)
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
-            TvHintBar(text = "手机可直接点按输入框；电视上用方向键在字段和按钮间移动")
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "遥控器：方向键选择，OK 确认；按「返回」回首页",
+                fontSize = 12.sp,
+                color = TvBoxColors.TextMuted,
+            )
         }
     }
 }
 
 @Composable
-private fun SettingsField(
+private fun SettingRow(left: @Composable () -> Unit, right: @Composable () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.weight(1f)) { left() }
+        Box(Modifier.weight(1f)) { right() }
+    }
+}
+
+/** 纯展示磁贴：左边功能名，右边值。 */
+@Composable
+private fun SettingTile(
     label: String,
-    placeholder: String,
-    value: String,
-    requester: FocusRequester,
-    onValueChange: (String) -> Unit,
-    onMoveDown: () -> Unit,
+    value: String = "",
+    onClick: () -> Unit,
 ) {
-    Column {
-        Text(text = label, fontSize = 14.sp, color = TvBoxColors.TextMuted)
-        Spacer(Modifier.height(6.dp))
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .focusRequester(remember { FocusRequester() })
+            .focusable(interactionSource = interactionSource)
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown &&
+                    (event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.NumPadEnter)
+                ) {
+                    onClick()
+                    true
+                } else {
+                    false
+                }
+            }
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+            .background(if (focused) TvBoxColors.SurfaceFocused else TvBoxColors.Surface, RoundedCornerShape(4.dp))
+            .border(
+                width = if (focused) 2.dp else 1.dp,
+                color = if (focused) TvBoxColors.BorderFocused else TvBoxColors.Border,
+                shape = RoundedCornerShape(4.dp),
+            )
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = TvBoxColors.TextPrimary,
+            maxLines = 1,
+        )
+        if (value.isNotBlank()) {
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = value,
+                fontSize = 14.sp,
+                color = TvBoxColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 10.dp),
+            )
+        }
+    }
+}
+
+/** 带输入框的磁贴（点播 / 更新服务器）。 */
+@Composable
+private fun InputTile(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    primaryGlyph: String,
+    secondaryGlyph: String,
+    onPrimary: () -> Unit,
+    onSecondary: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(TvBoxColors.Surface, RoundedCornerShape(4.dp))
+            .border(1.dp, TvBoxColors.Border, RoundedCornerShape(4.dp))
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = TvBoxColors.TextPrimary,
+            modifier = Modifier.width(96.dp),
+        )
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .background(TvBoxColors.Surface, RoundedCornerShape(10.dp))
-                .border(1.dp, TvBoxColors.Border, RoundedCornerShape(10.dp))
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .weight(1f)
+                .background(TvBoxColors.Background.copy(alpha = 0.55f), RoundedCornerShape(3.dp))
+                .padding(horizontal = 10.dp, vertical = 8.dp),
         ) {
             if (value.isEmpty()) {
-                Text(text = placeholder, fontSize = 17.sp, color = TvBoxColors.TextMuted)
+                Text(text = placeholder, fontSize = 14.sp, color = TvBoxColors.TextMuted, maxLines = 1)
             }
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
                 singleLine = true,
-                textStyle = TextStyle(color = TvBoxColors.TextPrimary, fontSize = 17.sp),
+                textStyle = TextStyle(color = TvBoxColors.TextPrimary, fontSize = 14.sp),
                 cursorBrush = SolidColor(TvBoxColors.Accent),
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Uri,
-                    imeAction = ImeAction.Done,
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(requester)
-                    .onPreviewKeyEvent { event ->
-                        if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
-                            onMoveDown()
-                            true
-                        } else {
-                            false
-                        }
-                    },
+                modifier = Modifier.fillMaxWidth(),
             )
         }
+        Spacer(Modifier.width(8.dp))
+        GlyphButton(primaryGlyph, onPrimary)
+        Spacer(Modifier.width(6.dp))
+        GlyphButton(secondaryGlyph, onSecondary)
     }
+}
+
+/** 带两个小图标按钮的信息磁贴（直播 / 壁纸）。 */
+@Composable
+private fun InfoTile(
+    label: String,
+    value: String,
+    primaryGlyph: String,
+    secondaryGlyph: String,
+    onPrimary: () -> Unit,
+    onSecondary: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(TvBoxColors.Surface, RoundedCornerShape(4.dp))
+            .border(1.dp, TvBoxColors.Border, RoundedCornerShape(4.dp))
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = TvBoxColors.TextPrimary,
+            modifier = Modifier.width(96.dp),
+        )
+        Text(
+            text = value,
+            fontSize = 14.sp,
+            color = TvBoxColors.TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(8.dp))
+        GlyphButton(primaryGlyph, onPrimary)
+        Spacer(Modifier.width(6.dp))
+        GlyphButton(secondaryGlyph, onSecondary)
+    }
+}
+
+/** 方形小按钮，只放一个字形。 */
+@Composable
+private fun GlyphButton(glyph: String, onClick: () -> Unit) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+
+    Box(
+        modifier = Modifier
+            .size(38.dp)
+            .focusRequester(remember { FocusRequester() })
+            .focusable(interactionSource = interactionSource)
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown &&
+                    (event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.NumPadEnter)
+                ) {
+                    onClick()
+                    true
+                } else {
+                    false
+                }
+            }
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+            .background(if (focused) TvBoxColors.SurfaceFocused else TvBoxColors.SurfaceSelected, RoundedCornerShape(3.dp))
+            .border(
+                width = if (focused) 2.dp else 1.dp,
+                color = if (focused) TvBoxColors.BorderFocused else TvBoxColors.Border,
+                shape = RoundedCornerShape(3.dp),
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text = glyph, fontSize = 16.sp, color = TvBoxColors.TextPrimary)
+    }
+}
+
+private fun dirSize(dir: File?): Long {
+    if (dir == null || !dir.exists()) return 0L
+    return runCatching {
+        dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    }.getOrDefault(0L)
+}
+
+private fun formatSize(bytes: Long): String = when {
+    bytes <= 0 -> "0 MB"
+    bytes < 1024L * 1024L -> String.format("%.0f KB", bytes / 1024f)
+    bytes < 1024L * 1024L * 1024L -> String.format("%.1f MB", bytes / (1024f * 1024f))
+    else -> String.format("%.2f GB", bytes / (1024f * 1024f * 1024f))
 }

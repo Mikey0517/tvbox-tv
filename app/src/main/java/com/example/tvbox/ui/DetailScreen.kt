@@ -748,6 +748,6 @@ private fun SkeletonBlock(
     Box(
         modifier = Modifier
             .size(width = width, height = height)
-            .background(TvBoxColors.Surface.copy(alpha = alpha), RoundedCornerShape(radius)),
+            .background(TvBoxColors.Border.copy(alpha = alpha), RoundedCornerShape(radius)),
     )
 }

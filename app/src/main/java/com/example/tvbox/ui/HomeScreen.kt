@@ -367,7 +367,7 @@ private fun SkeletonBox(width: androidx.compose.ui.unit.Dp, height: androidx.com
     Box(
         modifier = Modifier
             .size(width = width, height = height)
-            .background(TvBoxColors.Surface.copy(alpha = alpha), RoundedCornerShape(radius)),
+            .background(TvBoxColors.Border.copy(alpha = alpha), RoundedCornerShape(radius)),
     )
 }
 
@@ -393,7 +393,7 @@ private fun SkeletonGrid() {
                         modifier = Modifier
                             .weight(1f)
                             .aspectRatio(2f / 3f)
-                            .background(TvBoxColors.Surface.copy(alpha = alpha), RoundedCornerShape(12.dp)),
+                            .background(TvBoxColors.Border.copy(alpha = alpha), RoundedCornerShape(12.dp)),
                     )
                 }
             }
