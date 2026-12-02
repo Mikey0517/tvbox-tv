@@ -127,6 +127,8 @@ fun PlayerScreen(
     episodeIndex: Int = -1,
     markKey: String = "",
     defaultHardware: Boolean = true,
+    defaultScaleOriginal: Boolean = true,
+    defaultTunnel: Boolean = false,
     defaultSpeed: Float = 1f,
     skipIntroSec: Int = 0,
     skipOutroSec: Int = 0,
@@ -158,7 +160,7 @@ fun PlayerScreen(
     var durationMs by remember { mutableLongStateOf(0L) }
     var videoAspect by remember { mutableFloatStateOf(16f / 9f) }
     // 默认按视频原始比例显示（不裁切）
-    var originalSize by remember { mutableStateOf(true) }
+    var originalSize by remember { mutableStateOf(defaultScaleOriginal) }
     var speed by remember { mutableFloatStateOf(defaultSpeed) }
     var repeatOne by remember { mutableStateOf(false) }
     var scrubMs by remember { mutableStateOf<Long?>(null) }
@@ -173,7 +175,7 @@ fun PlayerScreen(
     var trackDialog by remember { mutableStateOf<Int?>(null) } // C.TRACK_TYPE_*，null = 关闭
 
     // 硬解/软解切换时重建播放器；重建前把位置存下来
-    val player = remember(hardware) { buildPlayer(context, hardware) }
+    val player = remember(hardware) { buildPlayer(context, hardware, defaultTunnel) }
 
     val speedKb = rememberNetworkSpeedKb(active = true)
     val clock = rememberClockText()
@@ -1075,7 +1077,7 @@ private fun isTelevision(context: android.content.Context): Boolean {
  * 造播放器。
  * hardware=true 走系统硬解；false 用软件解码器（PREFER_SOFTWARE）。
  */
-private fun buildPlayer(context: android.content.Context, hardware: Boolean): ExoPlayer {
+private fun buildPlayer(context: android.content.Context, hardware: Boolean, tunnel: Boolean): ExoPlayer {
     val httpFactory = DefaultHttpDataSource.Factory()
         .setUserAgent("okhttp/3.15")
         .setAllowCrossProtocolRedirects(true)
@@ -1087,7 +1089,13 @@ private fun buildPlayer(context: android.content.Context, hardware: Boolean): Ex
         renderersFactory.setMediaCodecSelector(MediaCodecSelector.PREFER_SOFTWARE)
     }
 
+    val trackSelector = androidx.media3.exoplayer.trackselection.DefaultTrackSelector(context).apply {
+        // 隧道模式：交给硬件直通（部分盒子/电视上 AVR 直通更稳）
+        parameters = buildUponParameters().setTunnelingEnabled(tunnel).build()
+    }
+
     return ExoPlayer.Builder(context, renderersFactory)
+        .setTrackSelector(trackSelector)
         .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, httpFactory)))
         .build()
 }

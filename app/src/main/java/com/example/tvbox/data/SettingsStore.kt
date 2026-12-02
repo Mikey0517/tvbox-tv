@@ -43,6 +43,22 @@ class SettingsStore(context: Context) {
 
     suspend fun readSpiderKey(): String = spiderKey.first()
 
+    /** 缩放比例（原始/铺满）与隧道模式，播放页起播时读取。 */
+    val playbackScaleOriginal: Flow<Boolean> = dataStore.data.map { it[KEY_SCALE_ORIGINAL] != "0" }
+    val playbackTunnel: Flow<Boolean> = dataStore.data.map { it[KEY_TUNNEL] == "1" }
+
+    suspend fun readScaleOriginal(): Boolean = playbackScaleOriginal.first()
+
+    suspend fun saveScaleOriginal(value: Boolean) {
+        dataStore.edit { preferences -> preferences[KEY_SCALE_ORIGINAL] = if (value) "1" else "0" }
+    }
+
+    suspend fun readTunnel(): Boolean = playbackTunnel.first()
+
+    suspend fun saveTunnel(value: Boolean) {
+        dataStore.edit { preferences -> preferences[KEY_TUNNEL] = if (value) "1" else "0" }
+    }
+
     suspend fun readPlaybackHardware(): Boolean = playbackHardware.first()
 
     suspend fun savePlaybackHardware(value: Boolean) {
@@ -102,6 +118,8 @@ class SettingsStore(context: Context) {
         val KEY_SERVER_URL = stringPreferencesKey("server_url")
         val KEY_SPIDER_KEY = stringPreferencesKey("spider_key")
         val KEY_PLAY_HW = stringPreferencesKey("play_hardware")
+        val KEY_SCALE_ORIGINAL = stringPreferencesKey("play_scale_original")
+        val KEY_TUNNEL = stringPreferencesKey("play_tunnel")
         val KEY_PLAY_SPEED = stringPreferencesKey("play_speed")
         val KEY_SKIP_INTRO = stringPreferencesKey("skip_intro_sec")
         val KEY_SKIP_OUTRO = stringPreferencesKey("skip_outro_sec")

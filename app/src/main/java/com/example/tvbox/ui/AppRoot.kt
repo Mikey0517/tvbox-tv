@@ -90,6 +90,8 @@ fun TvBoxApp() {
     var pushLinkTarget by remember { mutableStateOf<String?>(null) }
     var playHardware by remember { mutableStateOf(true) }
     var playSpeed by remember { mutableStateOf("1.00") }
+    var scaleOriginal by remember { mutableStateOf(true) }
+    var tunnelMode by remember { mutableStateOf(false) }
     var skipIntroSec by remember { mutableStateOf("0") }
     var skipOutroSec by remember { mutableStateOf("0") }
     var livesOverride by remember { mutableStateOf("") }
@@ -375,6 +377,8 @@ fun TvBoxApp() {
         recent = watchStore.recent()
         favorites = runCatching { favoritesStore.list() }.getOrDefault(emptyList())
         playHardware = runCatching { settings.readPlaybackHardware() }.getOrDefault(true)
+        scaleOriginal = runCatching { settings.readScaleOriginal() }.getOrDefault(true)
+        tunnelMode = runCatching { settings.readTunnel() }.getOrDefault(false)
         playSpeed = runCatching { settings.readPlaybackSpeed() }.getOrDefault("1.00").ifBlank { "1.00" }
         skipIntroSec = runCatching { settings.readSkipIntroSec() }.getOrDefault("0").ifBlank { "0" }
         skipOutroSec = runCatching { settings.readSkipOutroSec() }.getOrDefault("0").ifBlank { "0" }
@@ -521,12 +525,22 @@ fun TvBoxApp() {
 
             Screen.PlaybackSettings -> PlaybackSettingsScreen(
                 hardware = playHardware,
+                scaleOriginal = scaleOriginal,
+                tunnel = tunnelMode,
                 speed = playSpeed,
                 skipIntroSec = skipIntroSec,
                 skipOutroSec = skipOutroSec,
                 onHardware = { value ->
                     playHardware = value
                     scope.launch { settings.savePlaybackHardware(value) }
+                },
+                onScale = { value ->
+                    scaleOriginal = value
+                    scope.launch { settings.saveScaleOriginal(value) }
+                },
+                onTunnel = { value ->
+                    tunnelMode = value
+                    scope.launch { settings.saveTunnel(value) }
                 },
                 onSpeed = { value ->
                     playSpeed = value
@@ -540,6 +554,7 @@ fun TvBoxApp() {
                     skipOutroSec = value
                     scope.launch { settings.saveSkipOutroSec(value) }
                 },
+                onNotImplemented = { name -> toast("「" + name + "」暂未实现") },
                 onBack = { screen = Screen.Settings },
             )
 
@@ -689,6 +704,8 @@ fun TvBoxApp() {
                 // 片头/片尾按「这部片」存，所有集数共用
                 markKey = current.siteKey + "|" + current.vodId,
                 defaultHardware = playHardware,
+                defaultScaleOriginal = scaleOriginal,
+                defaultTunnel = tunnelMode,
                 defaultSpeed = playSpeed.toFloatOrNull() ?: 1f,
                 skipIntroSec = skipIntroSec.toIntOrNull() ?: 0,
                 skipOutroSec = skipOutroSec.toIntOrNull() ?: 0,
