@@ -134,12 +134,28 @@ fun PosterCard(
             )
         }
 
-        // 底部：片名（叠在压暗渐变上）+ 可选绿色「上次看到…」条
+        // 底部：可选绿色「上次看到…」条 + 片名（参考 App 是深色实条，不是渐变）
         Column(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+            if (progressLabel != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF1E6733))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                ) {
+                    Text(
+                        text = "上次看到" + progressLabel,
+                        fontSize = 11.sp,
+                        color = TvBoxColors.OnMedia,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000))))
+                    .background(Color(0xE61A1A1A))
                     .padding(horizontal = 8.dp, vertical = 6.dp),
             ) {
                 Column {
@@ -161,22 +177,6 @@ fun PosterCard(
                             maxLines = 1,
                         )
                     }
-                }
-            }
-            if (progressLabel != null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Color(0xFF1E6733))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                ) {
-                    Text(
-                        text = "上次看到" + progressLabel,
-                        fontSize = 11.sp,
-                        color = TvBoxColors.OnMedia,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                 }
             }
         }

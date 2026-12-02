@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Search
@@ -167,6 +169,21 @@ fun HomeScreen(
                         // 和真实站点名（16sp SemiBold）差不多高
                         SkeletonBox(width = 148.dp, height = 22.dp, radius = 6.dp)
                     } else {
+                        // 头像 + 站点名（参考 App 是圆形头像 + 粗体站名）
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .background(TvBoxColors.SurfaceSelected, androidx.compose.foundation.shape.CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = spiderName.take(1).ifBlank { "站" },
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TvBoxColors.TextPrimary,
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
                         SpiderTitle(
                             name = spiderName.ifBlank { "选择站点" },
                             requester = spiderRequester,
@@ -198,6 +215,9 @@ fun HomeScreen(
                             requester = categoryRequesters.getOrPut(category.typeId) { FocusRequester() },
                             onClick = { onSelectCategory(category) },
                             small = true,
+                            radius = 24.dp,
+                            // 首页不带漏斗图标，其余分类带（参考 App 样式）
+                            trailingIcon = if (category.typeId == HOME_TAB_ID) null else Icons.Filled.FilterAlt,
                         )
                     }
                 }
@@ -355,18 +375,22 @@ private fun Clock() {
     val text by androidx.compose.runtime.produceState(initialValue = nowText()) {
         while (true) {
             value = nowText()
-            kotlinx.coroutines.delay(20_000)
+            kotlinx.coroutines.delay(1_000)
         }
     }
-    Text(text = text, fontSize = 14.sp, color = TvBoxColors.TextMuted)
+    // 参考 App 右上角是「月/日 时:分:秒」
+    Text(text = text, fontSize = 15.sp, color = TvBoxColors.TextSecondary)
 }
 
 private fun nowText(): String {
     val calendar = java.util.Calendar.getInstance()
     return String.format(
-        "%02d:%02d",
+        "%02d/%02d %02d:%02d:%02d",
+        calendar.get(java.util.Calendar.MONTH) + 1,
+        calendar.get(java.util.Calendar.DAY_OF_MONTH),
         calendar.get(java.util.Calendar.HOUR_OF_DAY),
         calendar.get(java.util.Calendar.MINUTE),
+        calendar.get(java.util.Calendar.SECOND),
     )
 }
 
@@ -427,7 +451,7 @@ private fun SkeletonGrid() {
 private fun SectionLabel(text: String) {
     Text(
         text = text,
-        fontSize = 16.sp,
+        fontSize = 19.sp,
         fontWeight = FontWeight.SemiBold,
         color = TvBoxColors.TextSecondary,
         modifier = Modifier.padding(bottom = 8.dp),

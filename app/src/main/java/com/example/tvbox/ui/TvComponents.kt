@@ -61,6 +61,8 @@ fun TvChip(
     onFocused: () -> Unit = {},
     small: Boolean = false,
     radius: androidx.compose.ui.unit.Dp = TvBoxDimens.ChipRadius,
+    /** 分类 chip 后面的漏斗图标（参考 App 的分类带下拉样式）。 */
+    trailingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
@@ -103,13 +105,18 @@ fun TvChip(
                     selected -> TvBoxColors.SurfaceSelected
                     else -> TvBoxColors.Surface
                 },
-                shape = RoundedCornerShape(if (small) 6.dp else radius),
+                // 带图标时用胶囊形，和参考 App 的分类 chip 一致
+                shape = RoundedCornerShape(if (trailingIcon != null) 24.dp else if (small) 6.dp else radius),
             )
             .padding(
                 horizontal = if (small) 14.dp else 22.dp,
                 vertical = if (small) 8.dp else 12.dp,
             ),
     ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
         Text(
             text = text,
             fontSize = if (small) 14.sp else 17.sp,
@@ -120,6 +127,19 @@ fun TvChip(
                 else -> TvBoxColors.TextSecondary
             },
         )
+        if (trailingIcon != null) {
+            androidx.tv.material3.Icon(
+                imageVector = trailingIcon,
+                contentDescription = null,
+                tint = when {
+                    focused -> TvBoxColors.TextPrimary
+                    selected -> TvBoxColors.Accent
+                    else -> TvBoxColors.TextSecondary
+                },
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        }
     }
 }
 
