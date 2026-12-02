@@ -7,11 +7,14 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -280,4 +283,57 @@ fun TvTopBar(
         }
         trailing?.invoke()
     }
+}
+/**
+ * 通用磁贴：底色 + 圆角 + 可选点击/聚焦描边。
+ *
+ * 设置页那一组「大框框 + 右侧小图标框框」都是它；
+ * 其它页面要同款卡片（站点列表、直播分组、弹窗行）也直接复用，
+ * 免得每个页面各写一套 focusable/clickable/边框。
+ *
+ * 传了 [onClick] 才可聚焦可点；不传就是纯展示容器（比如里面放输入框那种）。
+ */
+@Composable
+fun TvTile(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    requester: FocusRequester? = null,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp),
+    contentAlignment: Alignment = Alignment.CenterStart,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(6.dp)
+
+    val base = modifier
+        .background(if (focused) TvBoxColors.SurfaceFocused else TvBoxColors.Surface, shape)
+        .then(
+            if (focused) Modifier.border(2.dp, TvBoxColors.BorderFocused, shape) else Modifier,
+        )
+
+    val interactive = if (onClick == null) {
+        base
+    } else {
+        base
+            .let { if (requester != null) it.focusRequester(requester) else it }
+            .focusable(interactionSource = interactionSource)
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown &&
+                    (event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.NumPadEnter)
+                ) {
+                    onClick()
+                    true
+                } else {
+                    false
+                }
+            }
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+    }
+
+    Box(
+        modifier = interactive.padding(contentPadding),
+        contentAlignment = contentAlignment,
+        content = content,
+    )
 }
