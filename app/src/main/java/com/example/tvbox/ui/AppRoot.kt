@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.example.tvbox.BuildConfig
+import com.example.tvbox.data.HistoryStore
 import com.example.tvbox.data.LiveChannel
 import com.example.tvbox.data.LivePlaylist
 import com.example.tvbox.data.SettingsStore
@@ -71,10 +72,13 @@ fun TvBoxApp() {
     val context = LocalContext.current
     val settings = remember { SettingsStore(context.applicationContext) }
     val watchStore = remember { WatchHistoryStore(context.applicationContext) }
+    val historyStore = remember { HistoryStore(context.applicationContext) }
     val scope = rememberCoroutineScope()
 
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
     var configUrl by remember { mutableStateOf("") }
+    var configHistory by remember { mutableStateOf<List<String>>(emptyList()) }
+    var liveHistory by remember { mutableStateOf<List<String>>(emptyList()) }
     var serverUrl by remember { mutableStateOf("") }
     var config by remember { mutableStateOf<TvBoxConfig?>(null) }
     var configStatus by remember { mutableStateOf<LoadStatus>(LoadStatus.Idle) }
@@ -170,6 +174,15 @@ fun TvBoxApp() {
             .onSuccess {
                 config = it
                 configStatus = LoadStatus.Success
+                // 记住这次用过的配置源和里面的直播源
+                runCatching {
+                    historyStore.addConfig(url)
+                    configHistory = historyStore.configHistory()
+                    historyStore.addLives(
+                        it.lives.map { live -> live.name + "|" + live.url }.filter { entry -> entry.contains('|') },
+                    )
+                    liveHistory = historyStore.liveHistory()
+                }
             }
             .onFailure {
                 config = null
@@ -342,6 +355,8 @@ fun TvBoxApp() {
 
     LaunchedEffect(Unit) {
         recent = watchStore.recent()
+        configHistory = runCatching { historyStore.configHistory() }.getOrDefault(emptyList())
+        liveHistory = runCatching { historyStore.liveHistory() }.getOrDefault(emptyList())
         serverUrl = settings.readServerUrl()
         if (serverUrl.isNotBlank()) {
             runCatching {
@@ -435,6 +450,18 @@ fun TvBoxApp() {
                     .orEmpty(),
                 wallpaper = config?.wallpaper.orEmpty(),
                 status = configStatus,
+                configHistory = configHistory,
+                liveHistory = liveHistory.map { it.substringBefore('|') }.filter { it.isNotBlank() },
+                onPickConfigHistory = { url ->
+                    scope.launch {
+                        settings.saveConfigUrl(url)
+                        configUrl = url
+                        currentSpider = null
+                        loadConfig(url)
+                        toast("已切到历史配置源")
+                    }
+                },
+                onPickLiveHistory = { name -> toast("直播源：「" + name + "」切换暂未实现") },
                 onSaveConfigUrl = { url ->
                     scope.launch {
                         settings.saveConfigUrl(url)

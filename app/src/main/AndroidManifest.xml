@@ -29,6 +29,7 @@
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
             android:exported="true"
             android:screenOrientation="landscape"
+            android:windowSoftInputMode="adjustNothing"
             android:theme="@style/Theme.TvBoxTv">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
