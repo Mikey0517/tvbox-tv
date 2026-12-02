@@ -163,6 +163,8 @@ fun PosterCard(
                         text = item.name,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
                         // 叠在黑色渐变上，固定白色
                         color = TvBoxColors.OnMedia,
                         maxLines = if (progressLabel != null) 1 else 2,

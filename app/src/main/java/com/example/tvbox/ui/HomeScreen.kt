@@ -11,13 +11,14 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.FilterAlt
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.LiveTv
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
+// 参考 App 用的是描边图标
+import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.LiveTv
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -166,24 +167,11 @@ fun HomeScreen(
                 ) {
                     // 站点名没回来之前先给占位块，不要空一块
                     if (spiderName.isBlank() && loading) {
-                        // 和真实站点名（16sp SemiBold）差不多高
-                        SkeletonBox(width = 148.dp, height = 22.dp, radius = 6.dp)
-                    } else {
-                        // 头像 + 站点名（参考 App 是圆形头像 + 粗体站名）
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .background(TvBoxColors.SurfaceSelected, androidx.compose.foundation.shape.CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = spiderName.take(1).ifBlank { "站" },
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = TvBoxColors.TextPrimary,
-                            )
+                        // 和真实站点名同高（SpiderTitle 的 Row 固定 26dp），加载完不会抖
+                        Box(Modifier.height(26.dp), contentAlignment = Alignment.CenterStart) {
+                            SkeletonBox(width = 148.dp, height = 18.dp, radius = 6.dp)
                         }
-                        Spacer(Modifier.width(10.dp))
+                    } else {
                         SpiderTitle(
                             name = spiderName.ifBlank { "选择站点" },
                             requester = spiderRequester,
@@ -228,16 +216,16 @@ fun HomeScreen(
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically(),
             ) {
-                LazyRow(
+                Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    item { QuickAction("直播", Icons.Filled.LiveTv, liveRequester, onOpenLive) }
-                    item { QuickAction("搜索", Icons.Filled.Search, searchRequester, onSearch) }
-                    item { QuickAction("收藏", Icons.Filled.Star, favoritesRequester, onOpenFavorites) }
-                    item { QuickAction("推送", Icons.Filled.CloudUpload, pushRequester, onPush) }
-                    item { QuickAction("历史", Icons.Filled.History, historyRequester, onOpenHistory) }
-                    item { QuickAction("设置", Icons.Filled.Settings, settingsRequester, onOpenSettings) }
+                    QuickAction("直播", Icons.Outlined.LiveTv, liveRequester, onOpenLive, Modifier.weight(1f))
+                    QuickAction("搜索", Icons.Outlined.Search, searchRequester, onSearch, Modifier.weight(1f))
+                    QuickAction("收藏", Icons.Outlined.StarBorder, favoritesRequester, onOpenFavorites, Modifier.weight(1f))
+                    QuickAction("推送", Icons.Outlined.CloudUpload, pushRequester, onPush, Modifier.weight(1f))
+                    QuickAction("历史", Icons.Outlined.History, historyRequester, onOpenHistory, Modifier.weight(1f))
+                    QuickAction("设置", Icons.Outlined.Settings, settingsRequester, onOpenSettings, Modifier.weight(1f))
                 }
             }
 
@@ -465,13 +453,15 @@ private fun QuickAction(
     icon: ImageVector,
     requester: FocusRequester,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     TvTile(
-        // 6 个按钮要在一屏里放得下（手机 800dp 宽也放得下）
-        modifier = Modifier.width(120.dp).height(52.dp),
+        // 6 个按钮等分屏幕宽度，图标+文字整体居中
+        modifier = modifier.height(52.dp),
         onClick = onClick,
         requester = requester,
-        contentPadding = PaddingValues(horizontal = 12.dp),
+        contentPadding = PaddingValues(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -500,6 +490,8 @@ private fun SpiderTitle(
 
     Row(
         modifier = Modifier
+            // 固定高度：骨架占位和真实标题必须一样高，否则加载完会抖一下
+            .height(26.dp)
             .focusRequester(requester)
             .focusable(interactionSource = interactionSource)
             .onPreviewKeyEvent { event ->
@@ -512,8 +504,7 @@ private fun SpiderTitle(
                     false
                 }
             }
-            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
-            .padding(vertical = 2.dp),
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
