@@ -56,6 +56,8 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.foundation)
+    // Material 图标（Home / History / Refresh / PlayArrow 等），比手写字形清楚
+    implementation(libs.androidx.compose.material.icons.extended)
 
     implementation(libs.androidx.tv.material)
     implementation(libs.androidx.tv.foundation)

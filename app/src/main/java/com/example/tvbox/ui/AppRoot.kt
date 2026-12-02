@@ -78,6 +78,8 @@ fun TvBoxApp() {
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
     var configUrl by remember { mutableStateOf("") }
     var configHistory by remember { mutableStateOf<List<String>>(emptyList()) }
+    var livesOverride by remember { mutableStateOf("") }
+    var wallpaperOverride by remember { mutableStateOf("") }
     var liveHistory by remember { mutableStateOf<List<String>>(emptyList()) }
     var serverUrl by remember { mutableStateOf("") }
     var config by remember { mutableStateOf<TvBoxConfig?>(null) }
@@ -355,6 +357,8 @@ fun TvBoxApp() {
 
     LaunchedEffect(Unit) {
         recent = watchStore.recent()
+        livesOverride = runCatching { settings.readLivesOverride() }.getOrDefault("")
+        wallpaperOverride = runCatching { settings.readWallpaperOverride() }.getOrDefault("")
         configHistory = runCatching { historyStore.configHistory() }.getOrDefault(emptyList())
         liveHistory = runCatching { historyStore.liveHistory() }.getOrDefault(emptyList())
         serverUrl = settings.readServerUrl()
@@ -442,13 +446,12 @@ fun TvBoxApp() {
 
             Screen.Settings -> SettingsScreen(
                 configUrl = configUrl,
-                livesSummary = config?.lives
-                    ?.map { it.name }
-                    ?.filter { it.isNotBlank() }
-                    ?.take(4)
-                    ?.joinToString("、")
-                    .orEmpty(),
-                wallpaper = config?.wallpaper.orEmpty(),
+                livesValue = livesOverride.ifBlank {
+                    config?.livesUrl.orEmpty().ifBlank {
+                        config?.lives?.firstOrNull()?.url.orEmpty()
+                    }
+                },
+                wallpaperValue = wallpaperOverride.ifBlank { config?.wallpaper.orEmpty() },
                 status = configStatus,
                 configHistory = configHistory,
                 liveHistory = liveHistory.map { it.substringBefore('|') }.filter { it.isNotBlank() },
@@ -471,11 +474,18 @@ fun TvBoxApp() {
                         toast("已保存配置源，正在重新加载")
                     }
                 },
-                onReload = {
+                onSaveLives = { url ->
                     scope.launch {
-                        currentSpider = null
-                        loadConfig(configUrl)
-                        toast("正在重新加载配置")
+                        settings.saveLivesOverride(url)
+                        livesOverride = url.trim()
+                        toast(if (url.isBlank()) "已恢复使用配置里的直播源" else "已保存直播源地址")
+                    }
+                },
+                onSaveWallpaper = { url ->
+                    scope.launch {
+                        settings.saveWallpaperOverride(url)
+                        wallpaperOverride = url.trim()
+                        toast(if (url.isBlank()) "已清空壁纸地址" else "已保存壁纸地址")
                     }
                 },
                 onNotImplemented = { name -> toast("「" + name + "」暂未实现，先保留入口") },

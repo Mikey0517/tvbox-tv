@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
@@ -51,6 +52,10 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
@@ -71,13 +76,14 @@ import java.io.File
 @Composable
 fun SettingsScreen(
     configUrl: String,
-    livesSummary: String,
-    wallpaper: String,
+    livesValue: String,
+    wallpaperValue: String,
     status: LoadStatus,
     configHistory: List<String>,
     liveHistory: List<String>,
     onSaveConfigUrl: (String) -> Unit,
-    onReload: () -> Unit,
+    onSaveLives: (String) -> Unit,
+    onSaveWallpaper: (String) -> Unit,
     onPickConfigHistory: (String) -> Unit,
     onPickLiveHistory: (String) -> Unit,
     onNotImplemented: (String) -> Unit,
@@ -87,6 +93,8 @@ fun SettingsScreen(
 
     val context = LocalContext.current
     var urlText by remember(configUrl) { mutableStateOf(configUrl) }
+    var livesText by remember(livesValue) { mutableStateOf(livesValue) }
+    var wallpaperText by remember(wallpaperValue) { mutableStateOf(wallpaperValue) }
     var historyTarget by remember { mutableStateOf<String?>(null) }
 
     val cacheSize by produceState(initialValue = "…") {
@@ -108,7 +116,8 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     label = "点播",
                     onApply = { onSaveConfigUrl(urlText) },
-                    onHistory = { historyTarget = "config" },
+                    onAction = { historyTarget = "config" },
+                    actionIcon = Icons.Filled.History,
                 ) {
                     UrlField(
                         value = urlText,
@@ -120,20 +129,29 @@ fun SettingsScreen(
                 ActionTileRow(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     label = "直播",
-                    onApply = { onNotImplemented("直播源切换") },
-                    onHistory = { historyTarget = "live" },
+                    onApply = { onSaveLives(livesText) },
+                    onAction = { historyTarget = "live" },
+                    actionIcon = Icons.Filled.History,
                 ) {
-                    TileValue(livesSummary.ifBlank { "配置里没有直播源" })
+                    UrlField(
+                        value = livesText,
+                        onValueChange = { livesText = it },
+                        placeholder = "直播源 m3u / txt 地址",
+                    )
                 }
 
                 ActionTileRow(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     label = "壁纸",
-                    onApply = { onNotImplemented("壁纸设置") },
-                    onHistory = { onNotImplemented("壁纸刷新") },
-                    historyGlyph = "⟳",
+                    onApply = { onSaveWallpaper(wallpaperText) },
+                    onAction = { onNotImplemented("壁纸应用") },
+                    actionIcon = Icons.Filled.Refresh,
                 ) {
-                    TileValue(wallpaper.ifBlank { "未设置壁纸" })
+                    UrlField(
+                        value = wallpaperText,
+                        onValueChange = { wallpaperText = it },
+                        placeholder = "壁纸图片地址",
+                    )
                 }
 
                 SettingRow(Modifier.fillMaxWidth().weight(1f),
@@ -200,8 +218,8 @@ private fun ActionTileRow(
     modifier: Modifier = Modifier,
     label: String,
     onApply: () -> Unit,
-    onHistory: () -> Unit,
-    historyGlyph: String = "↺",
+    onAction: () -> Unit,
+    actionIcon: androidx.compose.ui.graphics.vector.ImageVector,
     content: @Composable () -> Unit,
 ) {
     Row(
@@ -226,21 +244,26 @@ private fun ActionTileRow(
                 Box(modifier = Modifier.weight(1f)) { content() }
             }
         }
-        IconTile(glyph = "⌂", onClick = onApply)
-        IconTile(glyph = historyGlyph, onClick = onHistory)
+        IconTile(icon = Icons.Filled.Home, onClick = onApply)
+        IconTile(icon = actionIcon, onClick = onAction)
     }
 }
 
-/** 右侧的小图标框（和内容框同款，只是窄）。 */
+/** 右侧的小图标框：正方形（高度撑满这一行，宽度按 1:1）。 */
 @Composable
-private fun IconTile(glyph: String, onClick: () -> Unit) {
+private fun IconTile(icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     TvTile(
-        modifier = Modifier.width(76.dp).fillMaxHeight(),
+        modifier = Modifier.fillMaxHeight().aspectRatio(1f),
         onClick = onClick,
         contentPadding = PaddingValues(0.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text = glyph, fontSize = 22.sp, color = TvBoxColors.TextSecondary)
+        androidx.tv.material3.Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = TvBoxColors.TextSecondary,
+            modifier = Modifier.size(26.dp),
+        )
     }
 }
 
