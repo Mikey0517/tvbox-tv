@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
@@ -86,6 +87,7 @@ fun SettingsScreen(
     onSaveWallpaper: (String) -> Unit,
     onPickConfigHistory: (String) -> Unit,
     onPickLiveHistory: (String) -> Unit,
+    onPushLink: (String) -> Unit,
     onOpenPlaybackSettings: () -> Unit,
     onNotImplemented: (String) -> Unit,
     onBack: () -> Unit,
@@ -116,7 +118,7 @@ fun SettingsScreen(
                 ActionTileRow(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     label = "点播",
-                    onApply = { onSaveConfigUrl(urlText) },
+                    onApply = { onPushLink("config") },
                     onAction = { historyTarget = "config" },
                     actionIcon = Icons.Filled.History,
                 ) {
@@ -124,13 +126,14 @@ fun SettingsScreen(
                         value = urlText,
                         onValueChange = { urlText = it },
                         placeholder = "配置 JSON 地址",
+                        onCommit = { if (urlText.isNotBlank()) onSaveConfigUrl(urlText) },
                     )
                 }
 
                 ActionTileRow(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     label = "直播",
-                    onApply = { onSaveLives(livesText) },
+                    onApply = { onPushLink("lives") },
                     onAction = { historyTarget = "live" },
                     actionIcon = Icons.Filled.History,
                 ) {
@@ -138,13 +141,14 @@ fun SettingsScreen(
                         value = livesText,
                         onValueChange = { livesText = it },
                         placeholder = "直播源 m3u / txt 地址",
+                        onCommit = { onSaveLives(livesText) },
                     )
                 }
 
                 ActionTileRow(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     label = "壁纸",
-                    onApply = { onSaveWallpaper(wallpaperText) },
+                    onApply = { onPushLink("wallpaper") },
                     onAction = { onNotImplemented("壁纸应用") },
                     actionIcon = Icons.Filled.Refresh,
                 ) {
@@ -152,6 +156,7 @@ fun SettingsScreen(
                         value = wallpaperText,
                         onValueChange = { wallpaperText = it },
                         placeholder = "壁纸图片地址",
+                        onCommit = { onSaveWallpaper(wallpaperText) },
                     )
                 }
 
@@ -284,11 +289,17 @@ private fun UrlField(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
+    onCommit: () -> Unit = {},
 ) {
     val focusManager = LocalFocusManager.current
     // 和参考 App 一致：不套内层灰底，文字直接右对齐贴在磁贴里
     Box(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            // 焦点离开输入框就保存（电视上敲完按方向键走开即生效）
+            .onFocusChanged { state ->
+                if (!state.isFocused) onCommit()
+            },
         contentAlignment = Alignment.CenterEnd,
     ) {
         if (value.isEmpty()) {

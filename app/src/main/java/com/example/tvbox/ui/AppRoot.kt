@@ -86,6 +86,8 @@ fun TvBoxApp() {
     var configHistory by remember { mutableStateOf<List<String>>(emptyList()) }
     var favorites by remember { mutableStateOf<List<FavoriteItem>>(emptyList()) }
     var showPush by remember { mutableStateOf(false) }
+    // 扫码推送弹窗的目标：null=关闭，其余是 config / lives / wallpaper
+    var pushLinkTarget by remember { mutableStateOf<String?>(null) }
     var playHardware by remember { mutableStateOf(true) }
     var playSpeed by remember { mutableStateOf("1.00") }
     var skipIntroSec by remember { mutableStateOf("0") }
@@ -511,6 +513,7 @@ fun TvBoxApp() {
                         toast(if (url.isBlank()) "已清空壁纸地址" else "已保存壁纸地址")
                     }
                 },
+                onPushLink = { target -> pushLinkTarget = target },
                 onOpenPlaybackSettings = { screen = Screen.PlaybackSettings },
                 onNotImplemented = { name -> toast("「" + name + "」暂未实现，先保留入口") },
                 onBack = { screen = Screen.Home },
@@ -735,6 +738,39 @@ fun TvBoxApp() {
                     openHome(site)
                 },
                 onDismiss = { showSpiderPicker = false },
+            )
+        }
+
+        pushLinkTarget?.let { target ->
+            PushLinkOverlay(
+                title = when (target) {
+                    "config" -> "点播配置地址"
+                    "lives" -> "直播源地址"
+                    else -> "壁纸地址"
+                },
+                onReceive = { url ->
+                    scope.launch {
+                        when (target) {
+                            "config" -> {
+                                settings.saveConfigUrl(url)
+                                configUrl = url
+                                currentSpider = null
+                                loadConfig(url)
+                            }
+                            "lives" -> {
+                                settings.saveLivesOverride(url)
+                                livesOverride = url
+                            }
+                            else -> {
+                                settings.saveWallpaperOverride(url)
+                                wallpaperOverride = url
+                            }
+                        }
+                        toast("已收到推送：" + url.take(36))
+                        pushLinkTarget = null
+                    }
+                },
+                onDismiss = { pushLinkTarget = null },
             )
         }
 
