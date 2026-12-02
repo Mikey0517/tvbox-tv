@@ -285,11 +285,10 @@ private fun UrlField(
     placeholder: String,
 ) {
     val focusManager = LocalFocusManager.current
+    // 和参考 App 一致：不套内层灰底，文字直接右对齐贴在磁贴里
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(TvBoxColors.Background, RoundedCornerShape(4.dp))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.CenterEnd,
     ) {
         if (value.isEmpty()) {
             Text(text = placeholder, fontSize = 15.sp, color = TvBoxColors.TextMuted, maxLines = 1)
@@ -298,7 +297,11 @@ private fun UrlField(
             value = value,
             onValueChange = onValueChange,
             singleLine = true,
-            textStyle = TextStyle(color = TvBoxColors.TextPrimary, fontSize = 15.sp),
+            textStyle = TextStyle(
+                color = TvBoxColors.TextPrimary,
+                fontSize = 15.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            ),
             cursorBrush = SolidColor(TvBoxColors.Accent),
             modifier = Modifier
                 .fillMaxWidth()
