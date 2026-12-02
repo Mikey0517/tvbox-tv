@@ -14,19 +14,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,8 +39,10 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -58,31 +58,24 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * 设置页：按参考截图做成「大块磁贴」的样子。
+ * 设置页：按参考截图做成「大块磁贴」的样子，8 行等高刚好铺满一屏。
  *
- *   ┌ 点播   [配置地址输入框]            ⌂ ⟳ ┐
- *   ┌ 直播   [当前直播源]                ⌂ ⟳ ┐
- *   ┌ 壁纸   [当前壁纸地址]              ⌂ ⟳ ┐
- *   ┌ 播放设置 ┐┌ 弹幕设置 ┐
- *   ┌ 个性设置 ┐┌ Proxy   ┐
- *   ┌ 备份 手动 ┐┌ 恢复   ┐
- *   ┌ 缓存 80.5MB ┐┌ DoH 系统 ┐
- *   ┌ 版本 1.0.4 ┐┌ 关于   ┐
+ * 点播（配置源，可编辑）
+ * 直播 / 壁纸（当前值 + 两个图标按钮）
+ * 两列：播放设置·弹幕设置 / 个性设置·Proxy / 备份·恢复 / 缓存·DoH
+ * 版本（整行）
  *
- * 除「点播 / 版本 / 缓存」外都先保留入口（点了给一句提示），
- * 对应截图里那些还没实现的功能。
+ * 除「点播 / 缓存 / 版本」外都先保留入口，点了给一句提示。
+ * 磁贴默认无边框，只有遥控器聚焦时才画聚焦框。
  */
 @Composable
 fun SettingsScreen(
     configUrl: String,
-    serverUrl: String,
     livesSummary: String,
     wallpaper: String,
     status: LoadStatus,
     onSaveConfigUrl: (String) -> Unit,
     onReload: () -> Unit,
-    onSaveServerUrl: (String) -> Unit,
-    onTestServer: (String) -> Unit,
     onNotImplemented: (String) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -90,7 +83,6 @@ fun SettingsScreen(
 
     val context = LocalContext.current
     var urlText by remember(configUrl) { mutableStateOf(configUrl) }
-    var serverText by remember(serverUrl) { mutableStateOf(serverUrl) }
 
     val cacheSize by produceState(initialValue = "…") {
         value = withContext(Dispatchers.IO) { formatSize(dirSize(context.cacheDir)) }
@@ -102,115 +94,93 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .background(TvBoxColors.Background)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = TvBoxDimens.ScreenPadding, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = TvBoxDimens.ScreenPadding, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // 点播：配置源
-            InputTile(
-                label = "点播",
-                value = urlText,
-                onValueChange = { urlText = it },
-                placeholder = "配置 JSON 地址",
-                primaryGlyph = "⌂",
-                secondaryGlyph = "⟳",
-                onPrimary = { onSaveConfigUrl(urlText) },
-                onSecondary = { onReload() },
-            )
-
-            // 直播
-            InfoTile(
-                label = "直播",
-                value = livesSummary.ifBlank { "配置里没有直播源" },
-                primaryGlyph = "⌂",
-                secondaryGlyph = "⟳",
-                onPrimary = { onNotImplemented("直播源切换") },
-                onSecondary = { onNotImplemented("直播源刷新") },
-            )
-
-            // 壁纸
-            InfoTile(
-                label = "壁纸",
-                value = wallpaper.ifBlank { "未设置壁纸" },
-                primaryGlyph = "⌂",
-                secondaryGlyph = "⟳",
-                onPrimary = { onNotImplemented("壁纸设置") },
-                onSecondary = { onNotImplemented("壁纸刷新") },
-            )
-
-            // 两列网格
-            SettingRow(
+            // 8 行等高：每行 weight(1f)，整页刚好占满屏幕高度
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                InputTile(
+                    label = "点播",
+                    value = urlText,
+                    onValueChange = { urlText = it },
+                    placeholder = "配置 JSON 地址",
+                    primaryGlyph = "⌂",
+                    secondaryGlyph = "⟳",
+                    onPrimary = { onSaveConfigUrl(urlText) },
+                    onSecondary = { onReload() },
+                )
+            }
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                InfoTile(
+                    label = "直播",
+                    value = livesSummary.ifBlank { "配置里没有直播源" },
+                    primaryGlyph = "⌂",
+                    secondaryGlyph = "⟳",
+                    onPrimary = { onNotImplemented("直播源切换") },
+                    onSecondary = { onNotImplemented("直播源刷新") },
+                )
+            }
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                InfoTile(
+                    label = "壁纸",
+                    value = wallpaper.ifBlank { "未设置壁纸" },
+                    primaryGlyph = "⌂",
+                    secondaryGlyph = "⟳",
+                    onPrimary = { onNotImplemented("壁纸设置") },
+                    onSecondary = { onNotImplemented("壁纸刷新") },
+                )
+            }
+            SettingRow(Modifier.weight(1f),
                 left = { SettingTile("播放设置") { onNotImplemented("播放设置") } },
                 right = { SettingTile("弹幕设置") { onNotImplemented("弹幕设置") } },
             )
-            SettingRow(
+            SettingRow(Modifier.weight(1f),
                 left = { SettingTile("个性设置") { onNotImplemented("个性设置") } },
                 right = { SettingTile("Proxy") { onNotImplemented("Proxy") } },
             )
-            SettingRow(
+            SettingRow(Modifier.weight(1f),
                 left = { SettingTile("备份", value = "手动") { onNotImplemented("备份") } },
                 right = { SettingTile("恢复") { onNotImplemented("恢复") } },
             )
-            SettingRow(
+            SettingRow(Modifier.weight(1f),
                 left = { SettingTile("缓存", value = cacheSize) { onNotImplemented("缓存清理") } },
                 right = { SettingTile("DoH", value = "系统") { onNotImplemented("DoH") } },
             )
-            SettingRow(
-                left = {
-                    SettingTile("版本", value = BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")") {
-                        onNotImplemented("版本")
-                    }
-                },
-                right = { SettingTile("关于") { onNotImplemented("关于") } },
-            )
-
-            // 更新服务器（截图里没有，但 App 更新要靠它，放最后一行）
-            InputTile(
-                label = "更新服务器",
-                value = serverText,
-                onValueChange = { serverText = it },
-                placeholder = "http://服务器地址:端口（可留空）",
-                primaryGlyph = "✓",
-                secondaryGlyph = "⟳",
-                onPrimary = { onSaveServerUrl(serverText) },
-                onSecondary = { onTestServer(serverText) },
-            )
-
-            if (status is LoadStatus.Error) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "配置加载失败：" + status.message,
-                    fontSize = 13.sp,
-                    color = TvBoxColors.Error,
-                    maxLines = 3,
-                )
-            } else if (status is LoadStatus.Loading) {
-                Spacer(Modifier.height(4.dp))
-                Text(text = "正在加载配置…", fontSize = 13.sp, color = TvBoxColors.TextMuted)
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                SettingTile(
+                    label = "版本",
+                    value = BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")",
+                ) { onNotImplemented("版本") }
             }
 
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "遥控器：方向键选择，OK 确认；按「返回」回首页",
-                fontSize = 12.sp,
-                color = TvBoxColors.TextMuted,
-            )
+            if (status is LoadStatus.Error) {
+                Text(
+                    text = "配置加载失败：" + status.message,
+                    fontSize = 12.sp,
+                    color = TvBoxColors.Error,
+                    maxLines = 2,
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun SettingRow(left: @Composable () -> Unit, right: @Composable () -> Unit) {
+private fun SettingRow(
+    modifier: Modifier = Modifier,
+    left: @Composable () -> Unit,
+    right: @Composable () -> Unit,
+) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(Modifier.weight(1f)) { left() }
-        Box(Modifier.weight(1f)) { right() }
+        Box(Modifier.weight(1f).fillMaxHeight()) { left() }
+        Box(Modifier.weight(1f).fillMaxHeight()) { right() }
     }
 }
 
-/** 纯展示磁贴：左边功能名，右边值。 */
+/** 纯展示磁贴：左边功能名，右边值。默认没边框，聚焦才画。 */
 @Composable
 private fun SettingTile(
     label: String,
@@ -219,10 +189,11 @@ private fun SettingTile(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(4.dp)
 
     Row(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .focusRequester(remember { FocusRequester() })
             .focusable(interactionSource = interactionSource)
             .onPreviewKeyEvent { event ->
@@ -236,18 +207,16 @@ private fun SettingTile(
                 }
             }
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
-            .background(if (focused) TvBoxColors.SurfaceFocused else TvBoxColors.Surface, RoundedCornerShape(4.dp))
-            .border(
-                width = if (focused) 2.dp else 1.dp,
-                color = if (focused) TvBoxColors.BorderFocused else TvBoxColors.Border,
-                shape = RoundedCornerShape(4.dp),
+            .background(if (focused) TvBoxColors.SurfaceFocused else TvBoxColors.Surface, shape)
+            .then(
+                if (focused) Modifier.border(2.dp, TvBoxColors.BorderFocused, shape) else Modifier,
             )
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = label,
-            fontSize = 17.sp,
+            fontSize = 18.sp,
             fontWeight = FontWeight.SemiBold,
             color = TvBoxColors.TextPrimary,
             maxLines = 1,
@@ -256,7 +225,7 @@ private fun SettingTile(
             Spacer(Modifier.weight(1f))
             Text(
                 text = value,
-                fontSize = 14.sp,
+                fontSize = 15.sp,
                 color = TvBoxColors.TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -266,7 +235,7 @@ private fun SettingTile(
     }
 }
 
-/** 带输入框的磁贴（点播 / 更新服务器）。 */
+/** 带输入框的磁贴（点播）。 */
 @Composable
 private fun InputTile(
     label: String,
@@ -280,15 +249,14 @@ private fun InputTile(
 ) {
     Row(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .background(TvBoxColors.Surface, RoundedCornerShape(4.dp))
-            .border(1.dp, TvBoxColors.Border, RoundedCornerShape(4.dp))
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = label,
-            fontSize = 17.sp,
+            fontSize = 18.sp,
             fontWeight = FontWeight.SemiBold,
             color = TvBoxColors.TextPrimary,
             modifier = Modifier.width(96.dp),
@@ -297,23 +265,38 @@ private fun InputTile(
             modifier = Modifier
                 .weight(1f)
                 .background(TvBoxColors.Background.copy(alpha = 0.55f), RoundedCornerShape(3.dp))
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
             if (value.isEmpty()) {
-                Text(text = placeholder, fontSize = 14.sp, color = TvBoxColors.TextMuted, maxLines = 1)
+                Text(text = placeholder, fontSize = 15.sp, color = TvBoxColors.TextMuted, maxLines = 1)
             }
+            val focusManager = LocalFocusManager.current
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
                 singleLine = true,
-                textStyle = TextStyle(color = TvBoxColors.TextPrimary, fontSize = 14.sp),
+                textStyle = TextStyle(color = TvBoxColors.TextPrimary, fontSize = 15.sp),
                 cursorBrush = SolidColor(TvBoxColors.Accent),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    // 输入框默认会吃掉上下键，遥控器就出不去；这里把上/下交回焦点系统
+                    .onPreviewKeyEvent { event ->
+                        if (event.type == KeyEventType.KeyDown &&
+                            (event.key == Key.DirectionDown || event.key == Key.DirectionUp)
+                        ) {
+                            focusManager.moveFocus(
+                                if (event.key == Key.DirectionDown) FocusDirection.Down else FocusDirection.Up,
+                            )
+                            true
+                        } else {
+                            false
+                        }
+                    },
             )
         }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(10.dp))
         GlyphButton(primaryGlyph, onPrimary)
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(8.dp))
         GlyphButton(secondaryGlyph, onSecondary)
     }
 }
@@ -330,43 +313,43 @@ private fun InfoTile(
 ) {
     Row(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .background(TvBoxColors.Surface, RoundedCornerShape(4.dp))
-            .border(1.dp, TvBoxColors.Border, RoundedCornerShape(4.dp))
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = label,
-            fontSize = 17.sp,
+            fontSize = 18.sp,
             fontWeight = FontWeight.SemiBold,
             color = TvBoxColors.TextPrimary,
             modifier = Modifier.width(96.dp),
         )
         Text(
             text = value,
-            fontSize = 14.sp,
+            fontSize = 15.sp,
             color = TvBoxColors.TextSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(10.dp))
         GlyphButton(primaryGlyph, onPrimary)
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(8.dp))
         GlyphButton(secondaryGlyph, onSecondary)
     }
 }
 
-/** 方形小按钮，只放一个字形。 */
+/** 方形小按钮，只放一个字形；默认无边框，聚焦才画。 */
 @Composable
 private fun GlyphButton(glyph: String, onClick: () -> Unit) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(3.dp)
 
     Box(
         modifier = Modifier
-            .size(38.dp)
+            .size(42.dp)
             .focusRequester(remember { FocusRequester() })
             .focusable(interactionSource = interactionSource)
             .onPreviewKeyEvent { event ->
@@ -380,15 +363,16 @@ private fun GlyphButton(glyph: String, onClick: () -> Unit) {
                 }
             }
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
-            .background(if (focused) TvBoxColors.SurfaceFocused else TvBoxColors.SurfaceSelected, RoundedCornerShape(3.dp))
-            .border(
-                width = if (focused) 2.dp else 1.dp,
-                color = if (focused) TvBoxColors.BorderFocused else TvBoxColors.Border,
-                shape = RoundedCornerShape(3.dp),
+            .background(
+                if (focused) TvBoxColors.SurfaceFocused else TvBoxColors.SurfaceSelected,
+                shape,
+            )
+            .then(
+                if (focused) Modifier.border(2.dp, TvBoxColors.BorderFocused, shape) else Modifier,
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text = glyph, fontSize = 16.sp, color = TvBoxColors.TextPrimary)
+        Text(text = glyph, fontSize = 17.sp, color = TvBoxColors.TextPrimary)
     }
 }
 

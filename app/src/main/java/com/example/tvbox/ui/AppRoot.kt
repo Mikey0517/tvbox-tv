@@ -427,7 +427,6 @@ fun TvBoxApp() {
 
             Screen.Settings -> SettingsScreen(
                 configUrl = configUrl,
-                serverUrl = serverUrl,
                 livesSummary = config?.lives
                     ?.map { it.name }
                     ?.filter { it.isNotBlank() }
@@ -450,37 +449,6 @@ fun TvBoxApp() {
                         currentSpider = null
                         loadConfig(configUrl)
                         toast("正在重新加载配置")
-                    }
-                },
-                onSaveServerUrl = { server ->
-                    scope.launch {
-                        settings.saveServerUrl(server)
-                        serverUrl = server
-                        toast(if (server.isBlank()) "已清空更新服务器" else "已保存更新服务器")
-                    }
-                },
-                onTestServer = { server ->
-                    if (server.isBlank()) {
-                        toast("先填服务器地址再测试")
-                    } else {
-                        scope.launch {
-                            runCatching {
-                                withContext(Dispatchers.IO) {
-                                    UpdateChecker.check(server, BuildConfig.VERSION_CODE)
-                                }
-                            }.onSuccess { info ->
-                                toast(
-                                    if (info == null) {
-                                        "服务器正常：已是最新版本"
-                                    } else {
-                                        "服务器正常：可更新到 " + info.versionName
-                                    },
-                                )
-                                if (info != null) updateInfo = info
-                            }.onFailure { e ->
-                                toast("服务器不可用：" + (e.message ?: ""))
-                            }
-                        }
                     }
                 },
                 onNotImplemented = { name -> toast("「" + name + "」暂未实现，先保留入口") },
