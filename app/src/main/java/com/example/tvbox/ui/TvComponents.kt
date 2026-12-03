@@ -320,7 +320,7 @@ fun TvTile(
     requester: FocusRequester? = null,
     contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp),
     contentAlignment: Alignment = Alignment.CenterStart,
-    /** 圆角：默认 6dp 的方块感；首页工具栏按钮传 24dp 和分类 chip 保持同一套胶囊形状。 */
+    /** 圆角：默认 6dp 的方块感；首页工具栏按钮 8dp，分类 chip 用 24dp 的胶囊。 */
     radius: androidx.compose.ui.unit.Dp = 6.dp,
     content: @Composable BoxScope.() -> Unit,
 ) {

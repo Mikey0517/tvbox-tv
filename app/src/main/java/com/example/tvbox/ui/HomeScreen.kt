@@ -463,13 +463,13 @@ private fun QuickAction(
 ) {
     TvTile(
         // 6 个按钮等分屏幕宽度，图标+文字整体居中；
-        // 圆角跟分类 chip 一致（胶囊），两行按钮看起来是同一套控件
+        // 分类 chip 是胶囊（左右很圆），工具栏按钮只留小圆角，两者分工明确
         modifier = modifier.height(52.dp),
         onClick = onClick,
         requester = requester,
         contentPadding = PaddingValues(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
-        radius = 24.dp,
+        radius = 8.dp,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
