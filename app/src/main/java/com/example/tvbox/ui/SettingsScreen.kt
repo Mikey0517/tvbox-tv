@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -175,6 +176,10 @@ fun SettingsScreen(
                         onCheckUpdate()
                     }
                 }
+
+                // 行高基准是「8 行刚好铺满一屏」：现在只有 6 行，补 2 份权重的空白，
+                // 每行高度保持和 8 行时一致，多出来的空间留在底部（不要拉高每个框）。
+                Spacer(Modifier.fillMaxWidth().weight(2f))
 
                 if (status is LoadStatus.Error) {
                     Text(
