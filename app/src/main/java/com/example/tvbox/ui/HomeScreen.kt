@@ -115,6 +115,8 @@ fun HomeScreen(
     activeFilters: Map<String, String> = emptyMap(),
     /** 点某个筛选值：value 为空表示「全部」 */
     onFilterChange: (key: String, value: String) -> Unit = { _, _ -> },
+    /** 筛选行是否展开：点同一个分类 chip 可以来回切 */
+    showFilterRows: Boolean = true,
     onSelectCategory: (VodCategory) -> Unit,
     onOpenVod: (VodItem) -> Unit,
     onOpenRecent: (WatchRecord) -> Unit,
@@ -225,7 +227,7 @@ fun HomeScreen(
 
             // 筛选：选中分类后按维度一行一行铺开（电影筛选就是这样：类型/地区/排序/年代），
             // 点一下立刻按新条件重拉列表，没有"确定"按钮、没有弹窗。
-            if (!isHome && filterGroups.isNotEmpty()) {
+            if (!isHome && showFilterRows && filterGroups.isNotEmpty()) {
                 filterGroups.forEach { group ->
                     LazyRow(
                         modifier = Modifier.fillMaxWidth(),
@@ -242,7 +244,11 @@ fun HomeScreen(
                                 onClick = { onFilterChange(group.key, "") },
                             )
                         }
-                        items(group.values, key = { group.key + "/" + it.value }) { value ->
+                        // spider 自己也会给一个「全部」，和上面那项重复，过滤掉
+                        items(
+                            group.values.filterNot { it.name.startsWith("全部") },
+                            key = { group.key + "/" + it.value },
+                        ) { value ->
                             TvChip(
                                 text = value.name,
                                 selected = activeFilters[group.key] == value.value,

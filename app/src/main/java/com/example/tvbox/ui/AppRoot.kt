@@ -114,6 +114,8 @@ fun TvBoxApp() {
     var categoryItems by remember { mutableStateOf<List<VodItem>>(emptyList()) }
     // 分类筛选：每个分类已生效的选择（typeId -> 维度key -> 值），界面上的筛选行直接读它
     var categoryFilters by remember { mutableStateOf<Map<String, Map<String, String>>>(emptyMap()) }
+    // 筛选行是否展开（点同一个分类 chip 来回切）
+    var filterRowsVisible by remember { mutableStateOf(true) }
     // 切分类时的加载态：要在列表区显示骨架，而不是直接空一片
     var categoryLoading by remember { mutableStateOf(false) }
     var statusText by remember { mutableStateOf("") }
@@ -488,6 +490,7 @@ fun TvBoxApp() {
                 onOpenSettings = { screen = Screen.Settings },
                 filterableCategoryIds = filtersByCategory.keys,
                 filterGroups = filtersByCategory[selectedCategoryId].orEmpty(),
+                showFilterRows = filterRowsVisible,
                 activeFilters = categoryFilters[selectedCategoryId].orEmpty(),
                 onFilterChange = { key, value ->
                     val site = currentSpider
@@ -504,7 +507,13 @@ fun TvBoxApp() {
                 onSelectCategory = { category ->
                     if (category.typeId == HOME_TAB_ID) {
                         selectedCategoryId = HOME_TAB_ID
+                    } else if (category.typeId == selectedCategoryId) {
+                        // 同一个分类再点一次：显示/隐藏筛选行（不重新请求）
+                        if (filtersByCategory[category.typeId].orEmpty().isNotEmpty()) {
+                            filterRowsVisible = !filterRowsVisible
+                        }
                     } else {
+                        filterRowsVisible = true
                         currentSpider?.let { site -> scope.launch { loadCategory(site, category) } }
                     }
                 },

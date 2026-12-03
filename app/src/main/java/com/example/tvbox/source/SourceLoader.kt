@@ -51,14 +51,16 @@ object SourceLoader {
                 "TvBoxHome",
                 "spider home items=" + items.size + " blankPic=" + items.count { it.pic.isBlank() },
             )
-            val filters = parseFilterJson(
-                runCatching { JSONObject(raw).optJSONObject("filters") }.getOrNull(),
-            )
+            // TVBox 规范里是 filters，但个别加固包写成 filter，两个都认
+            val root = runCatching { JSONObject(raw) }.getOrNull()
+            val filters = parseFilterJson(root?.optJSONObject("filters"))
+                .ifEmpty { parseFilterJson(root?.optJSONObject("filter")) }
             // 只有部分 spider 会在 homeContent 里返回 filters；没有就当这个站点不支持筛选
             android.util.Log.d(
                 "TvBoxHome",
                 "spider filters=" + filters.size + " keys=" + filters.keys +
-                    " topKeys=" + runCatching { JSONObject(raw).keys().asSequence().toList() }.getOrNull(),
+                    " topKeys=" + runCatching { JSONObject(raw).keys().asSequence().toList() }.getOrNull() +
+                    " rawHead=" + raw.take(120),
             )
             SiteHome(
                 categories = parseCategories(raw),
