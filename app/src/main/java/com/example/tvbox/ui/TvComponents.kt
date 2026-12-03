@@ -60,7 +60,7 @@ fun TvChip(
     onMoveDown: (() -> Unit)? = null,
     onFocused: () -> Unit = {},
     small: Boolean = false,
-    radius: androidx.compose.ui.unit.Dp = TvBoxDimens.ChipRadius,
+    radius: androidx.compose.ui.unit.Dp = if (small) 6.dp else TvBoxDimens.ChipRadius,
     /** 分类 chip 后面的漏斗图标（参考 App 的分类带下拉样式）。 */
     trailingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
 ) {
@@ -105,8 +105,9 @@ fun TvChip(
                     selected -> TvBoxColors.SurfaceSelected
                     else -> TvBoxColors.Surface
                 },
-                // 带图标时用胶囊形，和参考 App 的分类 chip 一致
-                shape = RoundedCornerShape(if (trailingIcon != null) 24.dp else if (small) 6.dp else radius),
+                // 圆角一律听调用方的：首页分类 chip 传 24dp（胶囊），其余用各自的默认值。
+                // 之前这里对「没图标的 chip」硬编码 6dp，导致首页分类条看起来是方的。
+                shape = RoundedCornerShape(radius),
             )
             .padding(
                 horizontal = if (small) 14.dp else 22.dp,

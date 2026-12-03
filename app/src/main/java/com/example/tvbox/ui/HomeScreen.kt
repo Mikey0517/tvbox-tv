@@ -194,8 +194,8 @@ fun HomeScreen(
                 if (tabs.size <= 1 && loading) {
                     // 分类还没回来：按 CategoryChipSkeletonWidths 呼吸占位
                     itemsIndexed(items = categorySkeletonWidths) { index, width ->
-                        // 和真实分类 chip（small=true：14sp + 8dp 上下内边距）等高
-                        SkeletonBox(width = width, height = 35.dp, radius = 6.dp)
+                        // 和真实分类 chip（small=true：14sp + 8dp 上下内边距，24dp 胶囊）同形同高
+                        SkeletonBox(width = width, height = 35.dp, radius = 24.dp)
                     }
                 } else {
                     items(items = tabs, key = { it.typeId }) { category ->
