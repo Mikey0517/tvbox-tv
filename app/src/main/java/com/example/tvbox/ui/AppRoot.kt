@@ -54,7 +54,6 @@ private sealed interface Screen {
     data object Home : Screen
     data object Settings : Screen
     data object Favorites : Screen
-    data object PlaybackSettings : Screen
     data object History : Screen
     data object Site : Screen
     data class Detail(val siteKey: String, val vodId: String, val vodName: String = "") : Screen
@@ -100,10 +99,7 @@ fun TvBoxApp() {
     var serverUrl by remember { mutableStateOf("") }
     var config by remember { mutableStateOf<TvBoxConfig?>(null) }
     var configStatus by remember { mutableStateOf<LoadStatus>(LoadStatus.Idle) }
-    // 服务器地址自动检测：serverUrl 是用户手填的（留空=纯自动），
-    // serverBase 是当前实际在用的地址，serverStatus 是给设置页显示的短状态。
-    var serverBase by remember { mutableStateOf("") }
-    var serverStatus by remember { mutableStateOf("检测中…") }
+    // 服务器地址自动检测：serverUrl 是用户手填的（留空=纯自动），界面上不显示连接信息。
     var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
     var updateProgress by remember { mutableStateOf<String?>(null) }
 
@@ -380,21 +376,19 @@ fun TvBoxApp() {
      * 重新探测服务器地址并检查更新。
      * 依次试 [ServerEndpoint] 的候选地址：手填地址 → 上次可用 → 局域网 → 公网，
      * 谁先返回合法 /api/version 就用谁（家里的电视走局域网，出门自动落公网）。
+     * 界面上不展示连接详情：有新版本就弹更新框，没有就一句提示。
      */
     fun refreshUpdate(manual: String = serverUrl) {
         scope.launch {
-            serverStatus = "检测中…"
             val hit = ServerEndpoint.resolve(manual)
             if (hit == null) {
-                serverBase = ""
-                serverStatus = "服务器不可达"
                 updateInfo = null
+                toast("检查更新失败")
                 return@launch
             }
-            serverBase = hit.base
             val newer = hit.info.versionCode > BuildConfig.VERSION_CODE
-            serverStatus = ServerEndpoint.label(hit.base) + if (newer) " · 有新版本" else " · 已最新"
             updateInfo = if (newer) hit.info else null
+            if (!newer) toast("已是最新版本")
         }
     }
 
@@ -540,47 +534,9 @@ fun TvBoxApp() {
                     }
                 },
                 onPushLink = { target -> pushLinkTarget = target },
-                onOpenPlaybackSettings = { screen = Screen.PlaybackSettings },
                 onNotImplemented = { name -> toast("「" + name + "」暂未实现，先保留入口") },
-                serverLabel = serverStatus,
-                serverBase = serverBase,
                 onCheckUpdate = { refreshUpdate() },
                 onBack = { screen = Screen.Home },
-            )
-
-            Screen.PlaybackSettings -> PlaybackSettingsScreen(
-                hardware = playHardware,
-                scaleOriginal = scaleOriginal,
-                tunnel = tunnelMode,
-                speed = playSpeed,
-                skipIntroSec = skipIntroSec,
-                skipOutroSec = skipOutroSec,
-                onHardware = { value ->
-                    playHardware = value
-                    scope.launch { settings.savePlaybackHardware(value) }
-                },
-                onScale = { value ->
-                    scaleOriginal = value
-                    scope.launch { settings.saveScaleOriginal(value) }
-                },
-                onTunnel = { value ->
-                    tunnelMode = value
-                    scope.launch { settings.saveTunnel(value) }
-                },
-                onSpeed = { value ->
-                    playSpeed = value
-                    scope.launch { settings.savePlaybackSpeed(value) }
-                },
-                onSkipIntro = { value ->
-                    skipIntroSec = value
-                    scope.launch { settings.saveSkipIntroSec(value) }
-                },
-                onSkipOutro = { value ->
-                    skipOutroSec = value
-                    scope.launch { settings.saveSkipOutroSec(value) }
-                },
-                onNotImplemented = { name -> toast("「" + name + "」暂未实现") },
-                onBack = { screen = Screen.Settings },
             )
 
             Screen.Favorites -> LibraryScreen(

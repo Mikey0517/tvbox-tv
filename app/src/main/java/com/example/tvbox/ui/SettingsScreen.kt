@@ -88,13 +88,8 @@ fun SettingsScreen(
     onPickConfigHistory: (String) -> Unit,
     onPickLiveHistory: (String) -> Unit,
     onPushLink: (String) -> Unit,
-    onOpenPlaybackSettings: () -> Unit,
     onNotImplemented: (String) -> Unit,
-    /** 当前服务器状态（局域网 / 公网 / 自定义 / 未连接），见 ServerEndpoint。 */
-    serverLabel: String = "检测中…",
-    /** 当前实际在用的服务器地址，显示在版本磁贴副标题里便于排查。 */
-    serverBase: String = "",
-    /** 点「版本」重新探测地址并检查更新。 */
+    /** 点「版本」重新探测服务器地址并检查更新（界面上不显示连接信息）。 */
     onCheckUpdate: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -167,14 +162,6 @@ fun SettingsScreen(
                 }
 
                 SettingRow(Modifier.fillMaxWidth().weight(1f),
-                    left = { SettingTile("播放设置") { onOpenPlaybackSettings() } },
-                    right = { SettingTile("弹幕设置") { onNotImplemented("弹幕设置") } },
-                )
-                SettingRow(Modifier.fillMaxWidth().weight(1f),
-                    left = { SettingTile("个性设置") { onNotImplemented("个性设置") } },
-                    right = { SettingTile("Proxy") { onNotImplemented("Proxy") } },
-                )
-                SettingRow(Modifier.fillMaxWidth().weight(1f),
                     left = { SettingTile("备份", value = "手动") { onNotImplemented("备份") } },
                     right = { SettingTile("恢复") { onNotImplemented("恢复") } },
                 )
@@ -184,12 +171,9 @@ fun SettingsScreen(
                 )
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     // 点一下 = 重新探测服务器地址（局域网优先，失败落公网）并检查更新
-                    SettingTile(
-                        label = "版本",
-                        value = BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")",
-                        subtitle = "服务器 " + serverLabel +
-                            if (serverBase.isBlank()) "" else " · " + serverBase,
-                    ) { onCheckUpdate() }
+                    SettingTile(label = "版本", value = BuildConfig.VERSION_NAME) {
+                        onCheckUpdate()
+                    }
                 }
 
                 if (status is LoadStatus.Error) {
@@ -358,12 +342,11 @@ private fun SettingRow(
     }
 }
 
-/** 纯展示磁贴：左边功能名，右边值；[subtitle] 是下方一行小字（例如服务器地址状态）。 */
+/** 纯展示磁贴：左边功能名，右边值。 */
 @Composable
 private fun SettingTile(
     label: String,
     value: String = "",
-    subtitle: String = "",
     onClick: () -> Unit,
 ) {
     TvTile(
@@ -371,38 +354,26 @@ private fun SettingTile(
         onClick = onClick,
         contentPadding = PaddingValues(horizontal = 18.dp),
     ) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.Center) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = TvBoxColors.TextPrimary,
+                maxLines = 1,
+            )
+            if (value.isNotBlank()) {
+                Box(Modifier.weight(1f))
                 Text(
-                    text = label,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TvBoxColors.TextPrimary,
-                    maxLines = 1,
-                )
-                if (value.isNotBlank()) {
-                    Box(Modifier.weight(1f))
-                    Text(
-                        text = value,
-                        fontSize = 15.sp,
-                        color = TvBoxColors.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 10.dp),
-                    )
-                }
-            }
-            if (subtitle.isNotBlank()) {
-                Text(
-                    text = subtitle,
-                    fontSize = 12.sp,
+                    text = value,
+                    fontSize = 15.sp,
                     color = TvBoxColors.TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
+                    modifier = Modifier.padding(start = 10.dp),
                 )
             }
         }
