@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.example.tvbox.BuildConfig
 import com.example.tvbox.data.FavoriteItem
+import com.example.tvbox.data.FilterGroup
 import com.example.tvbox.data.FavoritesStore
 import com.example.tvbox.data.HistoryStore
 import com.example.tvbox.data.LiveChannel
@@ -105,10 +106,15 @@ fun TvBoxApp() {
 
     // 首页状态
     var currentSpider by remember { mutableStateOf<TvBoxSite?>(null) }
+    // 重载配置/换站点时会短暂没有 currentSpider，标题用上次的名字兜底，避免一直显示骨架
+    var lastSpiderName by remember { mutableStateOf("") }
     var home by remember { mutableStateOf<SiteHome?>(null) }
     var homeStatus by remember { mutableStateOf<LoadStatus>(LoadStatus.Idle) }
     var selectedCategoryId by remember { mutableStateOf(HOME_TAB_ID) }
     var categoryItems by remember { mutableStateOf<List<VodItem>>(emptyList()) }
+    // 分类筛选：正在编辑的面板 + 每个分类已生效的选择（typeId -> 维度key -> 值）
+    var filterPanel by remember { mutableStateOf<VodCategory?>(null) }
+    var categoryFilters by remember { mutableStateOf<Map<String, Map<String, String>>>(emptyMap()) }
     // 切分类时的加载态：要在列表区显示骨架，而不是直接空一片
     var categoryLoading by remember { mutableStateOf(false) }
     var statusText by remember { mutableStateOf("") }
@@ -209,14 +215,20 @@ fun TvBoxApp() {
             }
     }
 
-    suspend fun loadCategory(site: TvBoxSite, category: VodCategory) {
+    suspend fun loadCategory(
+        site: TvBoxSite,
+        category: VodCategory,
+        filters: Map<String, String> = categoryFilters[category.typeId].orEmpty(),
+    ) {
         val current = config ?: return
         selectedCategoryId = category.typeId
         categoryItems = emptyList()
         categoryLoading = true
         statusText = "正在加载分类：" + category.name
         runCatching {
-            withContext(Dispatchers.IO) { SourceLoader.category(context, current, site, category.typeId) }
+            withContext(Dispatchers.IO) {
+                SourceLoader.category(context, current, site, category.typeId, filters = filters)
+            }
         }.onSuccess {
             categoryItems = it
             statusText = category.name + " · " + it.size + " 部"
@@ -230,11 +242,14 @@ fun TvBoxApp() {
     fun openHome(site: TvBoxSite) {
         val current = config ?: return
         currentSpider = site
+        lastSpiderName = site.name
         // 记住这次选的 spider：下次冷启动直接恢复到它
         scope.launch { runCatching { settings.saveSpiderKey(site.key) } }
         home = null
         homeStatus = LoadStatus.Loading
         selectedCategoryId = HOME_TAB_ID
+        categoryFilters = emptyMap()
+        filterPanel = null
         categoryItems = emptyList()
         statusText = "正在加载 " + site.name + " …"
         scope.launch {
@@ -430,10 +445,14 @@ fun TvBoxApp() {
         }
     }
 
+    // 分类筛选定义：配置里写死的（type 0/1）+ spider homeContent 返回的（type 3）
+    val filtersByCategory: Map<String, List<FilterGroup>> =
+        currentSpider?.filters.orEmpty() + home?.filters.orEmpty()
+
     Box(modifier = Modifier.fillMaxSize()) {
         when (val current = screen) {
             Screen.Home -> HomeScreen(
-                spiderName = currentSpider?.name ?: "",
+                spiderName = currentSpider?.name?.takeIf { it.isNotBlank() } ?: lastSpiderName,
                 categories = home?.categories.orEmpty(),
                 selectedCategoryId = selectedCategoryId,
                 homeItems = home?.items.orEmpty(),
@@ -469,11 +488,18 @@ fun TvBoxApp() {
                 onOpenHistory = { screen = Screen.History },
                 onPush = { showPush = true },
                 onOpenSettings = { screen = Screen.Settings },
+                filterableCategoryIds = filtersByCategory.keys,
                 onSelectCategory = { category ->
                     if (category.typeId == HOME_TAB_ID) {
                         selectedCategoryId = HOME_TAB_ID
                     } else {
-                        currentSpider?.let { site -> scope.launch { loadCategory(site, category) } }
+                        currentSpider?.let { site ->
+                            scope.launch { loadCategory(site, category) }
+                            // 有筛选维度就把面板一起打开（和参考 App 点分类出漏斗一致）
+                            if (filtersByCategory[category.typeId].orEmpty().isNotEmpty()) {
+                                filterPanel = category
+                            }
+                        }
                     }
                 },
                 onOpenVod = { item -> currentSpider?.let { site -> openDetail(site, item.id, item.name) } },
@@ -511,7 +537,10 @@ fun TvBoxApp() {
                 },
                 onPickLiveHistory = { name -> toast("直播源：「" + name + "」切换暂未实现") },
                 onSaveConfigUrl = { url ->
-                    scope.launch {
+                    if (url.trim() == configUrl.trim()) {
+                        // 地址没变就别重载：重载会把 spider 全部重新拉一遍（十几秒骨架屏）
+                        toast("配置源没有变化")
+                    } else scope.launch {
                         settings.saveConfigUrl(url)
                         configUrl = url
                         currentSpider = null
@@ -813,6 +842,26 @@ fun TvBoxApp() {
                 },
                 onDismiss = { showSearch = false },
             )
+        }
+
+        filterPanel?.let { category ->
+            val groups = filtersByCategory[category.typeId].orEmpty()
+            if (groups.isNotEmpty()) {
+                FilterOverlay(
+                    title = category.name,
+                    groups = groups,
+                    initial = categoryFilters[category.typeId].orEmpty(),
+                    onApply = { picked ->
+                        val site = currentSpider
+                        filterPanel = null
+                        if (site != null) {
+                            categoryFilters = categoryFilters + (category.typeId to picked)
+                            scope.launch { loadCategory(site, category, picked) }
+                        }
+                    },
+                    onDismiss = { filterPanel = null },
+                )
+            }
         }
 
         updateInfo?.let { info ->

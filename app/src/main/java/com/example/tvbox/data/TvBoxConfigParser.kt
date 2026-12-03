@@ -81,6 +81,7 @@ object TvBoxConfigParser {
                     quickSearch = obj.optInt("quickSearch", 1) == 1,
                     filterable = obj.optBoolean("filter", false) || obj.has("filter"),
                     rawJson = obj.toString(),
+                    filters = parseFilterJson(obj.optJSONObject("filter")),
                 ),
             )
         }

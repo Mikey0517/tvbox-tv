@@ -30,6 +30,8 @@ object SpiderProtocol {
         pg: String = "1",
         flag: String = "",
         url: String = "",
+        /** 分类筛选：categoryContent 的第 4 个参数 */
+        extend: Map<String, String> = emptyMap(),
     ): JSONObject = JSONObject().apply {
         put("op", op)
         put("spider", spider)
@@ -40,6 +42,7 @@ object SpiderProtocol {
         put("name", name)
         put("tid", tid)
         put("pg", pg)
+        put("extend", JSONObject(extend as Map<*, *>))
         put("flag", flag)
         put("url", url)
     }

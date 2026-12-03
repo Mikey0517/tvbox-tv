@@ -121,6 +121,7 @@ class SpiderService : Service() {
                 site,
                 request.optString("tid"),
                 request.optString("pg", "1"),
+                parseExtend(request.optJSONObject("extend")),
             )
             SpiderProtocol.OP_SEARCH -> SpiderRuntime.searchJson(
                 this,
@@ -138,6 +139,17 @@ class SpiderService : Service() {
             else -> throw IllegalArgumentException("未知操作：" + request.optString("op"))
         }
         return SpiderProtocol.ok(data)
+    }
+
+    /** {"year":"2024","area":"大陆"} -> Map */
+    private fun parseExtend(json: JSONObject?): Map<String, String> {
+        if (json == null) return emptyMap()
+        val out = HashMap<String, String>()
+        json.keys().forEach { key ->
+            val value = json.optString(key)
+            if (value.isNotBlank()) out[key] = value
+        }
+        return out
     }
 
     private companion object {

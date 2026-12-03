@@ -128,7 +128,12 @@ fun SettingsScreen(
                         value = urlText,
                         onValueChange = { urlText = it },
                         placeholder = "配置 JSON 地址",
-                        onCommit = { if (urlText.isNotBlank()) onSaveConfigUrl(urlText) },
+                        // 只有真的改了才提交：否则点一下别的磁贴（焦点丢失）就会触发整站重载
+                        onCommit = {
+                            if (urlText.isNotBlank() && urlText.trim() != configUrl.trim()) {
+                                onSaveConfigUrl(urlText)
+                            }
+                        },
                     )
                 }
 
@@ -143,7 +148,9 @@ fun SettingsScreen(
                         value = livesText,
                         onValueChange = { livesText = it },
                         placeholder = "直播源 m3u / txt 地址",
-                        onCommit = { onSaveLives(livesText) },
+                        onCommit = {
+                            if (livesText.trim() != livesValue.trim()) onSaveLives(livesText)
+                        },
                     )
                 }
 
@@ -158,7 +165,9 @@ fun SettingsScreen(
                         value = wallpaperText,
                         onValueChange = { wallpaperText = it },
                         placeholder = "壁纸图片地址",
-                        onCommit = { onSaveWallpaper(wallpaperText) },
+                        onCommit = {
+                            if (wallpaperText.trim() != wallpaperValue.trim()) onSaveWallpaper(wallpaperText)
+                        },
                     )
                 }
 

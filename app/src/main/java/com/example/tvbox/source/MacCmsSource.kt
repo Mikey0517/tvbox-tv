@@ -39,8 +39,13 @@ object MacCmsSource {
         return parseJsonList(body)
     }
 
-    fun categoryJson(site: TvBoxSite, typeId: String, page: Int): List<VodItem> {
-        val body = Http.get(listUrl(site.api, page = page, typeId = typeId))
+    fun categoryJson(
+        site: TvBoxSite,
+        typeId: String,
+        page: Int,
+        filters: Map<String, String> = emptyMap(),
+    ): List<VodItem> {
+        val body = Http.get(listUrl(site.api, page = page, typeId = typeId, filters = filters))
         return parseJsonList(body)
     }
 
@@ -100,8 +105,13 @@ object MacCmsSource {
         return parseXmlList(body)
     }
 
-    fun categoryXml(site: TvBoxSite, typeId: String, page: Int): List<VodItem> {
-        val body = Http.get(listUrl(site.api, page = page, typeId = typeId))
+    fun categoryXml(
+        site: TvBoxSite,
+        typeId: String,
+        page: Int,
+        filters: Map<String, String> = emptyMap(),
+    ): List<VodItem> {
+        val body = Http.get(listUrl(site.api, page = page, typeId = typeId, filters = filters))
         return parseXmlList(body)
     }
 
@@ -240,11 +250,22 @@ object MacCmsSource {
      * 再拼一个 ac=videolist 会出现两个 ac 参数，部分 CMS 只认第一个，直接返回空列表。
      * 所以只在 api 里没有 ac= 时才补 ac=videolist。
      */
-    fun listUrl(api: String, page: Int, typeId: String? = null): String {
+    fun listUrl(
+        api: String,
+        page: Int,
+        typeId: String? = null,
+        filters: Map<String, String> = emptyMap(),
+    ): String {
         val params = ArrayList<String>()
         if (!api.contains("ac=")) params.add("ac=videolist")
         if (!typeId.isNullOrBlank()) params.add("t=" + typeId)
         params.add("pg=" + page)
+        // 筛选：TVBox 的约定就是按维度 key 直接当查询参数（如 &year=2024&area=大陆）
+        filters.forEach { (key, value) ->
+            if (value.isNotBlank()) {
+                params.add(key + "=" + java.net.URLEncoder.encode(value, "UTF-8"))
+            }
+        }
         return buildUrl(api, params.joinToString("&"))
     }
 

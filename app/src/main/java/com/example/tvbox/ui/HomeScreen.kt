@@ -107,6 +107,8 @@ fun HomeScreen(
     onOpenHistory: () -> Unit,
     onPush: () -> Unit,
     onOpenSettings: () -> Unit,
+    /** 有筛选维度的分类 typeId（这些分类的 chip 才画漏斗图标） */
+    filterableCategoryIds: Set<String> = emptySet(),
     onSelectCategory: (VodCategory) -> Unit,
     onOpenVod: (VodItem) -> Unit,
     onOpenRecent: (WatchRecord) -> Unit,
@@ -204,8 +206,12 @@ fun HomeScreen(
                             onClick = { onSelectCategory(category) },
                             small = true,
                             radius = 24.dp,
-                            // 首页不带漏斗图标，其余分类带（参考 App 样式）
-                            trailingIcon = if (category.typeId == HOME_TAB_ID) null else Icons.Filled.FilterAlt,
+                            // 首页不带漏斗图标；只有配置里真有筛选维度的分类才画（否则点了也没东西）
+                            trailingIcon = if (category.typeId in filterableCategoryIds) {
+                                Icons.Filled.FilterAlt
+                            } else {
+                                null
+                            },
                         )
                     }
                 }
@@ -456,24 +462,26 @@ private fun QuickAction(
     modifier: Modifier = Modifier,
 ) {
     TvTile(
-        // 6 个按钮等分屏幕宽度，图标+文字整体居中
+        // 6 个按钮等分屏幕宽度，图标+文字整体居中；
+        // 圆角跟分类 chip 一致（胶囊），两行按钮看起来是同一套控件
         modifier = modifier.height(52.dp),
         onClick = onClick,
         requester = requester,
         contentPadding = PaddingValues(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
+        radius = 24.dp,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             androidx.tv.material3.Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = TvBoxColors.TextSecondary,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(24.dp),
             )
-            Text(text = label, fontSize = 14.sp, color = TvBoxColors.TextSecondary, maxLines = 1)
+            Text(text = label, fontSize = 16.sp, color = TvBoxColors.TextSecondary, maxLines = 1)
         }
     }
 }

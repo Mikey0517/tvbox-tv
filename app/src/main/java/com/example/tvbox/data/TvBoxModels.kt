@@ -22,6 +22,21 @@ data class TvBoxSite(
     val filterable: Boolean,
     /** 原始站点 JSON，阶段 3 交给 spider */
     val rawJson: String,
+    /** 分类筛选定义：typeId -> 维度列表（配置里没有 filter 就是空 Map） */
+    val filters: Map<String, List<FilterGroup>> = emptyMap(),
+)
+
+/** 一个筛选维度（年代 / 地区 / 类型 …）。 */
+data class FilterGroup(
+    val key: String,
+    val name: String,
+    val values: List<FilterValue>,
+)
+
+/** 维度里的一个可选值：name 显示用，value 是请求里真正要传的值。 */
+data class FilterValue(
+    val name: String,
+    val value: String,
 )
 
 data class TvBoxLive(

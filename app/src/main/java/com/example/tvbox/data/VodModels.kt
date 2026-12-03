@@ -47,8 +47,9 @@ data class VodCategory(
     val name: String,
 )
 
-/** 站点首页：分类列表 + 首页推荐内容。 */
+/** 站点首页：分类列表 + 首页推荐内容 + 分类筛选定义（spider 的 homeContent 会带 filters）。 */
 data class SiteHome(
     val categories: List<VodCategory>,
     val items: List<VodItem>,
+    val filters: Map<String, List<FilterGroup>> = emptyMap(),
 )

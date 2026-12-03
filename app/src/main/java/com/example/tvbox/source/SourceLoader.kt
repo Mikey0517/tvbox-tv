@@ -12,6 +12,7 @@ import com.example.tvbox.data.VodItem
 import com.example.tvbox.spider.SpiderClient
 import com.example.tvbox.spider.SpiderProtocol
 import com.example.tvbox.data.TvBoxConfigParser
+import com.example.tvbox.data.parseFilterJson
 import org.json.JSONObject
 
 /**
@@ -50,7 +51,16 @@ object SourceLoader {
                 "TvBoxHome",
                 "spider home items=" + items.size + " blankPic=" + items.count { it.pic.isBlank() },
             )
-            SiteHome(categories = parseCategories(raw), items = items)
+            val filters = parseFilterJson(
+                runCatching { JSONObject(raw).optJSONObject("filters") }.getOrNull(),
+            )
+            // 只有部分 spider 会在 homeContent 里返回 filters；没有就当这个站点不支持筛选
+            android.util.Log.d("TvBoxHome", "spider filters=" + filters.size + " keys=" + filters.keys)
+            SiteHome(
+                categories = parseCategories(raw),
+                items = items,
+                filters = filters,
+            )
         }
         else -> throw IllegalStateException("站点类型 " + site.type + " 暂不支持")
     }
@@ -62,13 +72,15 @@ object SourceLoader {
         site: TvBoxSite,
         typeId: String,
         page: Int = 1,
+        /** 筛选：维度 key -> 选中的值（空 Map = 不筛选） */
+        filters: Map<String, String> = emptyMap(),
     ): List<VodItem> = when (site.type) {
-        0 -> MacCmsSource.categoryXml(site, typeId, page)
-        1 -> MacCmsSource.categoryJson(site, typeId, page)
+        0 -> MacCmsSource.categoryXml(site, typeId, page, filters)
+        1 -> MacCmsSource.categoryJson(site, typeId, page, filters)
         3 -> parseItems(
             callSpider(
                 context, config, site, SpiderProtocol.OP_CATEGORY,
-                tid = typeId, pg = page.toString(),
+                tid = typeId, pg = page.toString(), extend = filters,
             ),
         )
         else -> throw IllegalStateException("站点类型 " + site.type + " 暂不支持")
@@ -178,6 +190,7 @@ object SourceLoader {
         pg: String = "1",
         flag: String = "",
         url: String = "",
+        extend: Map<String, String> = emptyMap(),
     ): String {
         val request = SpiderProtocol.request(
             op = op,
@@ -191,6 +204,7 @@ object SourceLoader {
             pg = pg,
             flag = flag,
             url = url,
+            extend = extend,
         )
         return SpiderClient.call(context, request).getOrThrow()
     }
