@@ -55,7 +55,11 @@ object SourceLoader {
                 runCatching { JSONObject(raw).optJSONObject("filters") }.getOrNull(),
             )
             // 只有部分 spider 会在 homeContent 里返回 filters；没有就当这个站点不支持筛选
-            android.util.Log.d("TvBoxHome", "spider filters=" + filters.size + " keys=" + filters.keys)
+            android.util.Log.d(
+                "TvBoxHome",
+                "spider filters=" + filters.size + " keys=" + filters.keys +
+                    " topKeys=" + runCatching { JSONObject(raw).keys().asSequence().toList() }.getOrNull(),
+            )
             SiteHome(
                 categories = parseCategories(raw),
                 items = items,

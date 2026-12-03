@@ -109,6 +109,12 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     /** 有筛选维度的分类 typeId（这些分类的 chip 才画漏斗图标） */
     filterableCategoryIds: Set<String> = emptySet(),
+    /** 当前分类的筛选维度（选中分类后按行铺开，和参考 App 一致，不弹窗） */
+    filterGroups: List<com.example.tvbox.data.FilterGroup> = emptyList(),
+    /** 当前分类已生效的筛选：维度 key -> 值 */
+    activeFilters: Map<String, String> = emptyMap(),
+    /** 点某个筛选值：value 为空表示「全部」 */
+    onFilterChange: (key: String, value: String) -> Unit = { _, _ -> },
     onSelectCategory: (VodCategory) -> Unit,
     onOpenVod: (VodItem) -> Unit,
     onOpenRecent: (WatchRecord) -> Unit,
@@ -213,6 +219,39 @@ fun HomeScreen(
                                 null
                             },
                         )
+                    }
+                }
+            }
+
+            // 筛选：选中分类后按维度一行一行铺开（电影筛选就是这样：类型/地区/排序/年代），
+            // 点一下立刻按新条件重拉列表，没有"确定"按钮、没有弹窗。
+            if (!isHome && filterGroups.isNotEmpty()) {
+                filterGroups.forEach { group ->
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(bottom = 6.dp),
+                    ) {
+                        item(key = group.key + "/all") {
+                            TvChip(
+                                text = "全部" + group.name,
+                                selected = activeFilters[group.key].isNullOrBlank(),
+                                requester = remember { FocusRequester() },
+                                radius = 18.dp,
+                                small = true,
+                                onClick = { onFilterChange(group.key, "") },
+                            )
+                        }
+                        items(group.values, key = { group.key + "/" + it.value }) { value ->
+                            TvChip(
+                                text = value.name,
+                                selected = activeFilters[group.key] == value.value,
+                                requester = remember { FocusRequester() },
+                                radius = 18.dp,
+                                small = true,
+                                onClick = { onFilterChange(group.key, value.value) },
+                            )
+                        }
                     }
                 }
             }

@@ -112,8 +112,7 @@ fun TvBoxApp() {
     var homeStatus by remember { mutableStateOf<LoadStatus>(LoadStatus.Idle) }
     var selectedCategoryId by remember { mutableStateOf(HOME_TAB_ID) }
     var categoryItems by remember { mutableStateOf<List<VodItem>>(emptyList()) }
-    // 分类筛选：正在编辑的面板 + 每个分类已生效的选择（typeId -> 维度key -> 值）
-    var filterPanel by remember { mutableStateOf<VodCategory?>(null) }
+    // 分类筛选：每个分类已生效的选择（typeId -> 维度key -> 值），界面上的筛选行直接读它
     var categoryFilters by remember { mutableStateOf<Map<String, Map<String, String>>>(emptyMap()) }
     // 切分类时的加载态：要在列表区显示骨架，而不是直接空一片
     var categoryLoading by remember { mutableStateOf(false) }
@@ -249,7 +248,6 @@ fun TvBoxApp() {
         homeStatus = LoadStatus.Loading
         selectedCategoryId = HOME_TAB_ID
         categoryFilters = emptyMap()
-        filterPanel = null
         categoryItems = emptyList()
         statusText = "正在加载 " + site.name + " …"
         scope.launch {
@@ -489,17 +487,25 @@ fun TvBoxApp() {
                 onPush = { showPush = true },
                 onOpenSettings = { screen = Screen.Settings },
                 filterableCategoryIds = filtersByCategory.keys,
+                filterGroups = filtersByCategory[selectedCategoryId].orEmpty(),
+                activeFilters = categoryFilters[selectedCategoryId].orEmpty(),
+                onFilterChange = { key, value ->
+                    val site = currentSpider
+                    val categoryId = selectedCategoryId
+                    if (site != null && categoryId != HOME_TAB_ID) {
+                        val picked = categoryFilters[categoryId].orEmpty().toMutableMap()
+                        if (value.isBlank()) picked.remove(key) else picked[key] = value
+                        categoryFilters = categoryFilters + (categoryId to picked)
+                        val category = (home?.categories.orEmpty()).firstOrNull { it.typeId == categoryId }
+                            ?: VodCategory(categoryId, site.name)
+                        scope.launch { loadCategory(site, category, picked) }
+                    }
+                },
                 onSelectCategory = { category ->
                     if (category.typeId == HOME_TAB_ID) {
                         selectedCategoryId = HOME_TAB_ID
                     } else {
-                        currentSpider?.let { site ->
-                            scope.launch { loadCategory(site, category) }
-                            // 有筛选维度就把面板一起打开（和参考 App 点分类出漏斗一致）
-                            if (filtersByCategory[category.typeId].orEmpty().isNotEmpty()) {
-                                filterPanel = category
-                            }
-                        }
+                        currentSpider?.let { site -> scope.launch { loadCategory(site, category) } }
                     }
                 },
                 onOpenVod = { item -> currentSpider?.let { site -> openDetail(site, item.id, item.name) } },
@@ -842,26 +848,6 @@ fun TvBoxApp() {
                 },
                 onDismiss = { showSearch = false },
             )
-        }
-
-        filterPanel?.let { category ->
-            val groups = filtersByCategory[category.typeId].orEmpty()
-            if (groups.isNotEmpty()) {
-                FilterOverlay(
-                    title = category.name,
-                    groups = groups,
-                    initial = categoryFilters[category.typeId].orEmpty(),
-                    onApply = { picked ->
-                        val site = currentSpider
-                        filterPanel = null
-                        if (site != null) {
-                            categoryFilters = categoryFilters + (category.typeId to picked)
-                            scope.launch { loadCategory(site, category, picked) }
-                        }
-                    },
-                    onDismiss = { filterPanel = null },
-                )
-            }
         }
 
         updateInfo?.let { info ->
