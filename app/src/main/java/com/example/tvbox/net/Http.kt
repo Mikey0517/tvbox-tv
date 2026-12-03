@@ -55,8 +55,30 @@ object Http {
             .build()
     }
 
-    fun get(url: String, headers: Map<String, String>? = null, userAgent: String? = null): String =
-        execute(url, headers, "GET", null, null, userAgent)
+    /**
+     * 普通 GET。
+     *
+     * timeoutMs > 0 时走「短超时客户端」：服务器地址自动检测要逐个试候选地址，
+     * 局域网不可达时必须几秒内失败，不能等默认的 45 秒 callTimeout。
+     */
+    fun get(
+        url: String,
+        headers: Map<String, String>? = null,
+        userAgent: String? = null,
+        timeoutMs: Long = 0L,
+    ): String {
+        val request = baseRequest(url, headers, "GET", null, null, userAgent).build()
+        val httpClient = if (timeoutMs > 0) probeClient(timeoutMs) else client
+        return callWith(httpClient, url, request) { it.string() }
+    }
+
+    /** 探测用短超时客户端：连接/读/整次调用压到同一个上限。 */
+    private fun probeClient(timeoutMs: Long): OkHttpClient =
+        client.newBuilder()
+            .connectTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+            .readTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+            .callTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+            .build()
 
     fun getBytes(url: String, headers: Map<String, String>? = null): ByteArray {
         val request = baseRequest(url, headers, "GET", null).build()
@@ -101,9 +123,17 @@ object Http {
         return builder
     }
 
-    private fun <T> call(url: String, request: Request, reader: (okhttp3.ResponseBody) -> T): T {
+    private fun <T> call(url: String, request: Request, reader: (okhttp3.ResponseBody) -> T): T =
+        callWith(client, url, request, reader)
+
+    private fun <T> callWith(
+        httpClient: OkHttpClient,
+        url: String,
+        request: Request,
+        reader: (okhttp3.ResponseBody) -> T,
+    ): T {
         try {
-            client.newCall(request).execute().use { response ->
+            httpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
                     val snippet = runCatching { response.body.string().take(200) }.getOrDefault("")
                     // 4xx/5xx 必须把 URL 打出来：不然只看到 "HTTP 400" 根本不知道是哪个参数错了

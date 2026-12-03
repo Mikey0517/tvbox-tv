@@ -32,7 +32,7 @@ import com.example.tvbox.data.WatchHistoryStore
 import com.example.tvbox.data.WatchRecord
 import com.example.tvbox.net.ApkInstaller
 import com.example.tvbox.net.Http
-import com.example.tvbox.net.UpdateChecker
+import com.example.tvbox.net.ServerEndpoint
 import com.example.tvbox.net.splitUrlHeaders
 import com.example.tvbox.net.UpdateInfo
 import com.example.tvbox.source.LiveLoader
@@ -100,7 +100,10 @@ fun TvBoxApp() {
     var serverUrl by remember { mutableStateOf("") }
     var config by remember { mutableStateOf<TvBoxConfig?>(null) }
     var configStatus by remember { mutableStateOf<LoadStatus>(LoadStatus.Idle) }
-    var serverTestResult by remember { mutableStateOf<String?>(null) }
+    // 服务器地址自动检测：serverUrl 是用户手填的（留空=纯自动），
+    // serverBase 是当前实际在用的地址，serverStatus 是给设置页显示的短状态。
+    var serverBase by remember { mutableStateOf("") }
+    var serverStatus by remember { mutableStateOf("检测中…") }
     var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
     var updateProgress by remember { mutableStateOf<String?>(null) }
 
@@ -373,6 +376,28 @@ fun TvBoxApp() {
         }
     }
 
+    /**
+     * 重新探测服务器地址并检查更新。
+     * 依次试 [ServerEndpoint] 的候选地址：手填地址 → 上次可用 → 局域网 → 公网，
+     * 谁先返回合法 /api/version 就用谁（家里的电视走局域网，出门自动落公网）。
+     */
+    fun refreshUpdate(manual: String = serverUrl) {
+        scope.launch {
+            serverStatus = "检测中…"
+            val hit = ServerEndpoint.resolve(manual)
+            if (hit == null) {
+                serverBase = ""
+                serverStatus = "服务器不可达"
+                updateInfo = null
+                return@launch
+            }
+            serverBase = hit.base
+            val newer = hit.info.versionCode > BuildConfig.VERSION_CODE
+            serverStatus = ServerEndpoint.label(hit.base) + if (newer) " · 有新版本" else " · 已最新"
+            updateInfo = if (newer) hit.info else null
+        }
+    }
+
     LaunchedEffect(Unit) {
         recent = watchStore.recent()
         favorites = runCatching { favoritesStore.list() }.getOrDefault(emptyList())
@@ -387,11 +412,8 @@ fun TvBoxApp() {
         configHistory = runCatching { historyStore.configHistory() }.getOrDefault(emptyList())
         liveHistory = runCatching { historyStore.liveHistory() }.getOrDefault(emptyList())
         serverUrl = settings.readServerUrl()
-        if (serverUrl.isNotBlank()) {
-            runCatching {
-                withContext(Dispatchers.IO) { UpdateChecker.check(serverUrl, BuildConfig.VERSION_CODE) }
-            }.onSuccess { updateInfo = it }
-        }
+        // 地址是自动探测的：局域网能用就用局域网，不行再走公网
+        refreshUpdate(serverUrl)
         val saved = settings.readConfigUrl()
         configUrl = saved
         if (saved.isBlank()) {
@@ -520,6 +542,9 @@ fun TvBoxApp() {
                 onPushLink = { target -> pushLinkTarget = target },
                 onOpenPlaybackSettings = { screen = Screen.PlaybackSettings },
                 onNotImplemented = { name -> toast("「" + name + "」暂未实现，先保留入口") },
+                serverLabel = serverStatus,
+                serverBase = serverBase,
+                onCheckUpdate = { refreshUpdate() },
                 onBack = { screen = Screen.Home },
             )
 

@@ -12,23 +12,39 @@ data class UpdateInfo(
 )
 
 /**
- * 版本检查。服务器地址由用户在设置页填写（如 http://192.168.1.10:8080）。
+ * 版本检查。服务器地址由 [ServerEndpoint] 自动探测（局域网优先，失败走公网）。
  * 阻塞调用，调用方放 IO 线程。
  */
 object UpdateChecker {
 
-    fun check(serverUrl: String, currentVersionCode: Int): UpdateInfo? {
-        if (serverUrl.isBlank()) return null
+    /** 探测超时：局域网地址不可达时要 3 秒内失败，否则启动会白等半分钟。 */
+    const val PROBE_TIMEOUT_MS = 3_000L
+
+    /**
+     * 拉取版本信息。连不上 / 返回不是 tvbox-server 的 JSON 都会抛异常，
+     * 供 [ServerEndpoint] 逐个候选地址试。
+     */
+    fun fetch(serverUrl: String, timeoutMs: Long = PROBE_TIMEOUT_MS): UpdateInfo {
         val base = serverUrl.trim().trimEnd('/')
-        val json = Http.get(base + "/api/version")
+        require(base.isNotBlank()) { "服务器地址为空" }
+        val json = Http.get(base + "/api/version", timeoutMs = timeoutMs)
         val obj = JSONObject(json)
-        val info = UpdateInfo(
-            versionCode = obj.optInt("versionCode", 0),
+        val code = obj.optInt("versionCode", 0)
+        // 有些反代/网关会返回 200 + 一段 HTML，这里用它来判定"这个地址后面不是我们的服务"
+        require(code > 0) { "返回里没有 versionCode" }
+        return UpdateInfo(
+            versionCode = code,
             versionName = obj.optString("versionName"),
             apkUrl = obj.optString("apkUrl"),
             changelog = obj.optString("changelog"),
             forceUpdate = obj.optBoolean("forceUpdate", false),
         )
+    }
+
+    /** 单地址检查（连不上就当没更新，不抛异常）。 */
+    fun check(serverUrl: String, currentVersionCode: Int): UpdateInfo? {
+        if (serverUrl.isBlank()) return null
+        val info = runCatching { fetch(serverUrl) }.getOrNull() ?: return null
         return if (info.versionCode > currentVersionCode) info else null
     }
 }
