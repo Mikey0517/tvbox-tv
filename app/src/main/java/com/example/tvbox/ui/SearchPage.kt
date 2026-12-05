@@ -128,7 +128,7 @@ fun SearchPage(
 
     Box(Modifier.fillMaxSize().background(PageBg)) {
         Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // ---------------- 左：历史 ----------------
@@ -139,7 +139,8 @@ fun SearchPage(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(history, key = { "h-" + it }) { word ->
-                        Pill(text = word) {
+                        // 历史也用 tag 样式，和热搜一致
+                        Pill(text = word, compact = true) {
                             onQueryChange(word)
                             caret = word.length
                         }
@@ -185,8 +186,8 @@ fun SearchPage(
 
                 // 功能键（照念心TV）：二维码 / ← / → / ⌫ / 搜索 / 小房子
                 Row(
-                    modifier = Modifier.padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     KeyTile(icon = Icons.Filled.QrCode2, requester = backRequester, onClick = onScan)
                     KeyTile(icon = Icons.Filled.ArrowBack) { caret = (caret - 1).coerceAtLeast(0) }
@@ -201,11 +202,11 @@ fun SearchPage(
 
                 // 6 列键盘
                 val rows = keyRows(digits)
-                Column(Modifier.padding(top = 8.dp)) {
+                Column(Modifier.padding(top = 6.dp)) {
                     rows.forEach { row ->
                         Row(
-                            modifier = Modifier.padding(bottom = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(bottom = 5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             row.forEach { ch ->
                                 if (ch == "⌨") {
@@ -305,7 +306,7 @@ private fun KeyTile(
     onClick: () -> Unit,
 ) {
     TvTile(
-        modifier = Modifier.size(33.dp),
+        modifier = Modifier.size(30.dp),
         onClick = onClick,
         requester = requester,
         radius = 8.dp,
