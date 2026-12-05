@@ -448,6 +448,11 @@ fun TvBoxApp() {
         configHistory = runCatching { historyStore.configHistory() }.getOrDefault(emptyList())
         liveHistory = runCatching { historyStore.liveHistory() }.getOrDefault(emptyList())
         serverUrl = settings.readServerUrl()
+        // 更新用的服务器地址也不再保留局域网值：迁到公网
+        if (serverUrl.isNotBlank() && ServerEndpoint.isLan(serverUrl)) {
+            serverUrl = ServerEndpoint.WAN_BASE
+            runCatching { settings.saveServerUrl(ServerEndpoint.WAN_BASE) }
+        }
         // 地址是自动探测的：局域网能用就用局域网，不行再走公网
         refreshUpdate(serverUrl)
         val saved = settings.readConfigUrl()

@@ -13,8 +13,8 @@ android {
         // 21 会被 manifest merger 直接拒绝，因此这里取 23。
         minSdk = 23
         targetSdk = 37
-        versionCode = 20
-        versionName = "0.5.6"
+        versionCode = 21
+        versionName = "0.5.7"
     }
 
     buildTypes {

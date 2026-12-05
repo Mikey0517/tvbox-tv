@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.height
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,7 +81,9 @@ fun SearchPage(
     var caret by remember { mutableIntStateOf(query.length) }
     val submitRequester = remember { FocusRequester() }
     val backRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { requestFocusWhenReady(submitRequester) }
+    val inputRequester = remember { FocusRequester() }
+    // 进搜索页先把焦点放在输入框（和念心TV 一致），而不是搜索键
+    LaunchedEffect(Unit) { requestFocusWhenReady(inputRequester) }
 
     fun insert(ch: String) {
         val pos = caret.coerceIn(0, query.length)
@@ -95,7 +100,7 @@ fun SearchPage(
 
     Box(Modifier.fillMaxSize().background(PageBg)) {
         Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 18.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // ---------------- 左：历史 ----------------
@@ -118,7 +123,15 @@ fun SearchPage(
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 // 输入显示行：✓ 图标 + 关键字
                 Row(
-                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(30.dp)
+                        .focusRequester(inputRequester)
+                        .focusable()
+                        .onPreviewKeyEvent { event ->
+                            // 输入框本身不吃按键：方向键照常往下走，OK 也交给默认行为
+                            false
+                        },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -144,7 +157,7 @@ fun SearchPage(
 
                 // 功能键：键盘切换 / ← / → / ⌫ / 搜索 / 返回
                 Row(
-                    modifier = Modifier.padding(top = 10.dp),
+                    modifier = Modifier.padding(top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     KeyTile(icon = Icons.Filled.GridView) {}
@@ -158,7 +171,7 @@ fun SearchPage(
                 }
 
                 // 6 列键盘
-                Column(Modifier.padding(top = 10.dp)) {
+                Column(Modifier.padding(top = 8.dp)) {
                     KEY_ROWS.forEach { row ->
                         Row(
                             modifier = Modifier.padding(bottom = 6.dp),
@@ -192,7 +205,18 @@ fun SearchPage(
                     modifier = Modifier.padding(top = 16.dp).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    if (results.isEmpty()) {
+                    if (results.isEmpty() && hotWords.isEmpty()) {
+                        // 热搜还在拉的时候先给占位，别让右栏空着
+                        items(6) { index ->
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 2.dp)
+                                    .background(TileBg, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                                    .height(38.dp),
+                            )
+                        }
+                    } else if (results.isEmpty()) {
                         items(hotWords, key = { "hot-" + it }) { word ->
                             Pill(text = word) {
                                 onQueryChange(word)
@@ -235,7 +259,7 @@ private fun KeyTile(
     onClick: () -> Unit,
 ) {
     TvTile(
-        modifier = Modifier.size(35.dp),
+        modifier = Modifier.size(33.dp),
         onClick = onClick,
         requester = requester,
         radius = 8.dp,

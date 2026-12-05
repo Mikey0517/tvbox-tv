@@ -31,13 +31,21 @@ object ServerEndpoint {
     private var lastGood: String? = null
 
     /** 候选地址（去重、保序）。 */
+    /** 局域网/本机地址一律不要：App 只走公网。 */
+    fun isLan(base: String): Boolean {
+        val b = base.trim().lowercase()
+        return b.startsWith("http://192.168.") || b.startsWith("http://10.") ||
+            b.startsWith("http://127.0.0.1") || b.startsWith("http://localhost") ||
+            b.startsWith("https://192.168.") || b.startsWith("https://10.")
+    }
+
     fun candidates(manual: String = ""): List<String> {
         val list = ArrayList<String>(4)
         val manualBase = manual.trim().trimEnd('/')
-        // 只用公网地址（不再有任何局域网候选）：手填 > 公网 > 上次可用
-        if (manualBase.isNotBlank()) list += manualBase
+        // 只用公网地址：手填（非局域网）> 公网 > 上次可用（非局域网）
+        if (manualBase.isNotBlank() && !isLan(manualBase)) list += manualBase
         if (WAN_BASE !in list) list += WAN_BASE
-        lastGood?.let { if (it !in list) list += it }
+        lastGood?.let { if (it !in list && !isLan(it)) list += it }
         return list
     }
 
