@@ -458,7 +458,7 @@ fun TvBoxApp() {
                 if (site.type == 3) add(site)
                 current.sites
                     .filter { it.searchable && it.type == 3 && it.key != site.key }
-                    .take(2)
+                    .take(4)
                     .forEach { add(it) }
             }.distinctBy { it.key }
 
@@ -516,35 +516,47 @@ fun TvBoxApp() {
                 return (merged.filter { hit(it.name) } + merged.filterNot { hit(it.name) }) to labels
             }
 
-            // spider 站点慢（加固包基本都超时），跟 CMS 那批并发跑：回来了再补进结果，不挡前面
-            val spiderJobs = spiderRound.map { target -> async { searchOne(target, 6_000) } }
+            // 所有站点同时开跑，谁先回来就先显示；后回来的直接追加到后面。
+            // 自建源给 12 秒（后端搜索会顺手抓一轮源站），其它站点 6 秒。
+            val targets = firstRound.map { it to (if (it.key == self?.key) 12_000L else 6_000L) } +
+                spiderRound.map { it to 6_000L }
+            val arrivals = kotlinx.coroutines.channels.Channel<Pair<String, List<VodItem>>>(
+                kotlinx.coroutines.channels.Channel.UNLIMITED,
+            )
+            targets.forEach { (target, timeoutMs) ->
+                launch { arrivals.send(searchOne(target, timeoutMs)) }
+            }
 
-            // 自建源要留足时间（后端搜索会顺手抓一轮源站，正常 2-4 秒；手机侧公网抖的时候更久）
-            val perSite = firstRound.map { target ->
-                async { searchOne(target, if (target.key == self?.key) 12_000 else 6_000) }
-            }.awaitAll()
+            val arrived = ArrayList<Pair<String, List<VodItem>>>()
+            var stale = false
+            repeat(targets.size) {
+                val one = arrivals.receive()
+                if (token != searchToken) {
+                    stale = true
+                    return@repeat
+                }
+                arrived.add(one)
+                val (merged, labels) = collect(arrived)
+                searchSites = labels
+                searchResults = merged
+                // 第一个站点回来就结束骨架；一个都没回来之前继续保持 loading
+                if (merged.isNotEmpty()) searchStatus = LoadStatus.Success
+            }
+            arrivals.close()
 
-            var (merged, labels) = collect(perSite)
             if (token != searchToken) {
                 android.util.Log.i("TvBoxSearch", "结果已过期（用户返回/换词），丢弃: " + keyword)
                 return@launch
             }
-            searchSites = labels
-            searchResults = merged
-            searchStatus = if (merged.isEmpty()) {
-                LoadStatus.Error("没有搜到「" + keyword + "」，换个词试试")
-            } else {
-                LoadStatus.Success
-            }
-
-            // spider 那批回来了：有东西就并进去（没东西就当没发生）
-            val spiderResults = spiderJobs.awaitAll()
-            if (token != searchToken) return@launch
-            if (spiderResults.any { it.second.isNotEmpty() }) {
-                val (all, allLabels) = collect(perSite + spiderResults)
-                searchSites = allLabels
-                searchResults = all
-                searchStatus = LoadStatus.Success
+            if (!stale) {
+                val (merged, labels) = collect(arrived)
+                searchSites = labels
+                searchResults = merged
+                searchStatus = if (merged.isEmpty()) {
+                    LoadStatus.Error("没有搜到「" + keyword + "」，换个词试试")
+                } else {
+                    LoadStatus.Success
+                }
             }
         }
     }
