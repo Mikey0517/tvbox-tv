@@ -902,6 +902,11 @@ fun TvBoxApp() {
                 onDismiss = { showSearch = false },
                 // 功能键里的二维码：直接在搜索页上弹扫码推送（弹窗层级已排到搜索页之后）
                 onScan = { pushLinkTarget = "search" },
+                siteName = currentSpider?.name.orEmpty(),
+                onBackToSearch = {
+                    searchResults = emptyList()
+                    searchStatus = LoadStatus.Idle
+                },
             )
         }
 

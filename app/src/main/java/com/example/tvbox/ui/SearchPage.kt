@@ -102,7 +102,16 @@ fun SearchPage(
     onDismiss: () -> Unit,
     /** 功能键里那个二维码：点了弹扫码推送，和设置页点播一致 */
     onScan: () -> Unit = {},
+    /** 当前站点名，搜索结果页的站点角标/筛选 chip 用 */
+    siteName: String = "",
+    /** 从结果页返回搜索输入页 */
+    onBackToSearch: () -> Unit = {},
 ) {
+    // 有结果就切到「结果页」：标题 + 站点 chip + 海报网格（对齐念心TV）
+    if (results.isNotEmpty() && status !is LoadStatus.Loading) {
+        SearchResultsPage(query, siteName, results, onPick, onBackToSearch)
+        return
+    }
     BackHandler { onDismiss() }
     // ▦ 是「切换键盘」：念心TV 点了之后第一行前面会多出一个 ⌨ 键
     // false=字母键盘，true=五笔字根键盘（念心TV 的第二套）
@@ -273,6 +282,81 @@ fun SearchPage(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 搜索结果页（照念心TV）：
+ *   顶部 “关键词”的搜索结果 → 一行筛选 chip（全部 / 站点名）→ 5 列海报网格
+ * 海报左上角是站点角标，左下角绿色条是集数，底部是片名。
+ */
+@Composable
+private fun SearchResultsPage(
+    query: String,
+    siteName: String,
+    results: List<VodItem>,
+    onPick: (VodItem) -> Unit,
+    onBack: () -> Unit,
+) {
+    BackHandler { onBack() }
+    val firstRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { requestFocusWhenReady(firstRequester) }
+    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(PageBg)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+    ) {
+        Text(
+            text = "“" + query + "” 的搜索结果",
+            fontSize = 26.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White,
+        )
+        Row(
+            modifier = Modifier.padding(top = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            TvChip(
+                text = "全部",
+                selected = true,
+                requester = remember { FocusRequester() },
+                radius = 20.dp,
+                small = true,
+                onClick = onBack,
+            )
+            if (siteName.isNotBlank()) {
+                TvChip(
+                    text = siteName,
+                    selected = false,
+                    requester = remember { FocusRequester() },
+                    radius = 20.dp,
+                    small = true,
+                    onClick = {},
+                )
+            }
+        }
+        androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+            columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(5),
+            state = gridState,
+            modifier = Modifier.padding(top = 12.dp).fillMaxWidth().weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(results.size) { index ->
+                val item = results[index]
+                PosterCard(
+                    item = item,
+                    requester = if (index == 0) firstRequester else remember { FocusRequester() },
+                    onClick = { onPick(item) },
+                    siteLabel = siteName.ifBlank { null },
+                    progressLabel = item.remarks.ifBlank { null },
+                )
             }
         }
     }
