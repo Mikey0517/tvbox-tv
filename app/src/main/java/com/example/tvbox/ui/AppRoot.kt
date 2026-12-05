@@ -839,54 +839,6 @@ fun TvBoxApp() {
             )
         }
 
-        pushLinkTarget?.let { target ->
-            val label = when (target) {
-                "config" -> "点播"
-                "lives" -> "直播"
-                "search" -> "搜索关键词"
-                else -> "壁纸"
-            }
-            val current = when (target) {
-                "config" -> configUrl
-                "lives" -> livesOverride
-                "search" -> searchQuery
-                else -> wallpaperOverride
-            }
-            PushLinkOverlay(
-                title = label,
-                initial = current,
-                onConfirm = { url ->
-                    pushLinkTarget = null
-                    when (target) {
-                        "config" -> if (url.trim() == configUrl.trim()) {
-                            toast("点播地址没有变化")
-                        } else scope.launch {
-                            settings.saveConfigUrl(url)
-                            configUrl = url
-                            currentSpider = null
-                            loadConfig(url)
-                            toast("已保存点播地址，正在重新加载")
-                        }
-                        "search" -> {
-                            searchQuery = url.trim()
-                            showSearch = true
-                            toast("已填入搜索词，按搜索继续")
-                        }
-                        "lives" -> {
-                            livesOverride = url.trim()
-                            scope.launch { settings.saveLivesOverride(url) }
-                            toast("已保存直播源")
-                        }
-                        else -> {
-                            wallpaperOverride = url.trim()
-                            scope.launch { settings.saveWallpaperOverride(url) }
-                            toast("已保存壁纸地址")
-                        }
-                    }
-                },
-                onDismiss = { pushLinkTarget = null },
-            )
-        }
 
         if (showPush) {
             PushOverlay(
@@ -936,11 +888,56 @@ fun TvBoxApp() {
                     currentSpider?.let { site -> openDetail(site, item.id, item.name) }
                 },
                 onDismiss = { showSearch = false },
-                // 功能键里的二维码：先收起搜索页，再弹扫码推送（否则弹窗被搜索页盖住）
-                onScan = {
-                    showSearch = false
-                    pushLinkTarget = "search"
+                // 功能键里的二维码：直接在搜索页上弹扫码推送（弹窗层级已排到搜索页之后）
+                onScan = { pushLinkTarget = "search" },
+            )
+        }
+
+        pushLinkTarget?.let { target ->
+            val label = when (target) {
+                "config" -> "点播"
+                "lives" -> "直播"
+                "search" -> "搜索关键词"
+                else -> "壁纸"
+            }
+            val current = when (target) {
+                "config" -> configUrl
+                "lives" -> livesOverride
+                "search" -> searchQuery
+                else -> wallpaperOverride
+            }
+            PushLinkOverlay(
+                title = label,
+                initial = current,
+                onConfirm = { url ->
+                    pushLinkTarget = null
+                    when (target) {
+                        "config" -> if (url.trim() == configUrl.trim()) {
+                            toast("点播地址没有变化")
+                        } else scope.launch {
+                            settings.saveConfigUrl(url)
+                            configUrl = url
+                            currentSpider = null
+                            loadConfig(url)
+                            toast("已保存点播地址，正在重新加载")
+                        }
+                        "search" -> {
+                            searchQuery = url.trim()
+                            toast("已填入搜索词，按搜索继续")
+                        }
+                        "lives" -> {
+                            livesOverride = url.trim()
+                            scope.launch { settings.saveLivesOverride(url) }
+                            toast("已保存直播源")
+                        }
+                        else -> {
+                            wallpaperOverride = url.trim()
+                            scope.launch { settings.saveWallpaperOverride(url) }
+                            toast("已保存壁纸地址")
+                        }
+                    }
                 },
+                onDismiss = { pushLinkTarget = null },
             )
         }
 

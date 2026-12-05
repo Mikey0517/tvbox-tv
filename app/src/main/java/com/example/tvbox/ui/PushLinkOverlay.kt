@@ -55,6 +55,8 @@ fun PushLinkOverlay(
 
     // 手机推过来的地址先落在这里，电视上点「确定」才真正生效
     var pushed by remember { mutableStateOf(initial) }
+    // false = 只显示（聚焦也不弹键盘，遥控器按 OK 才进编辑态）
+    var editing by remember { mutableStateOf(false) }
 
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var address by remember { mutableStateOf("") }
@@ -111,7 +113,28 @@ fun PushLinkOverlay(
                     color = TvBoxColors.Accent,
                 )
                 Spacer(Modifier.height(10.dp))
-                // 这是个真输入框：手机扫码推过来的地址会自动填进来，也可以在这里直接改/手动输入
+                // 显示态：能聚焦、有白框，但不弹系统键盘；按 OK 才切到编辑态
+                if (!editing) {
+                    TvTile(
+                        modifier = Modifier
+                            .width(440.dp)
+                            .height(48.dp)
+                            .focusRequester(textRequester),
+                        onClick = { editing = true },
+                        radius = 8.dp,
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+                        contentAlignment = Alignment.CenterStart,
+                        background = TvBoxColors.SurfaceFocused,
+                    ) {
+                        Text(
+                            text = pushed.ifBlank { "扫码推送，或按 OK 手动输入…" },
+                            fontSize = 14.sp,
+                            color = if (pushed.isBlank()) TvBoxColors.TextMuted else TvBoxColors.TextPrimary,
+                            maxLines = 2,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
+                    }
+                } else {
                 var fieldFocused by remember { mutableStateOf(false) }
                 androidx.compose.foundation.text.BasicTextField(
                     value = pushed,
@@ -146,6 +169,7 @@ fun PushLinkOverlay(
                         innerTextField()
                     },
                 )
+                }
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     TvChip(
