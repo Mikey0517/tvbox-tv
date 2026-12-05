@@ -52,6 +52,22 @@ import com.example.tvbox.ui.theme.TvBoxColors
  * 封面用 Coil 异步加载，失败/无图时退化成渐变块 + 片名首字，不会出现空黑块。
  */
 @Composable
+/**
+ * 从 remarks 里取评分：只有「纯数字」或带「评分/豆瓣」字样的才算，
+ * 避免把「更新至12集」「第3集」误判成评分。
+ */
+private fun ratingOf(remarks: String): String? {
+    val text = remarks.trim()
+    if (text.isEmpty()) return null
+    val numeric = Regex("^\\d{1,2}(\\.\\d)?$").find(text)
+    val labelled = Regex("(?:评分|豆瓣)\\s*[:：]?\\s*(\\d{1,2}(?:\\.\\d)?)").find(text)
+    val raw = numeric?.value ?: labelled?.groupValues?.getOrNull(1) ?: return null
+    val value = raw.toDoubleOrNull() ?: return null
+    if (value <= 0 || value > 10) return null
+    return String.format("%.1f", value)
+}
+
+@Composable
 fun PosterCard(
     item: VodItem,
     requester: FocusRequester,
@@ -152,6 +168,23 @@ fun PosterCard(
                     )
                 }
             }
+            // 绿条：只有「评分」用它（更新推荐/分类里显示评分），没有评分就不显示绿条
+            val rating = if (progressLabel == null) ratingOf(item.remarks) else null
+            if (rating != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF1E6733))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                ) {
+                    Text(
+                        text = "评分：" + rating,
+                        fontSize = 11.sp,
+                        color = TvBoxColors.OnMedia,
+                        maxLines = 1,
+                    )
+                }
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -172,14 +205,7 @@ fun PosterCard(
                         overflow = TextOverflow.Ellipsis,
                         lineHeight = 16.sp,
                     )
-                    if (progressLabel == null && item.remarks.isNotBlank()) {
-                        Text(
-                            text = item.remarks.take(10),
-                            fontSize = 11.sp,
-                            color = Color(0xFF86D8E6),
-                            maxLines = 1,
-                        )
-                    }
+                    // 不再显示「更新至 x 集」这类备注；评分已经放在上面绿条里
                 }
             }
         }
