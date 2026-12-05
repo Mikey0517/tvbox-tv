@@ -843,11 +843,13 @@ fun TvBoxApp() {
             val label = when (target) {
                 "config" -> "点播"
                 "lives" -> "直播"
+                "search" -> "搜索关键词"
                 else -> "壁纸"
             }
             val current = when (target) {
                 "config" -> configUrl
                 "lives" -> livesOverride
+                "search" -> searchQuery
                 else -> wallpaperOverride
             }
             PushLinkOverlay(
@@ -864,6 +866,10 @@ fun TvBoxApp() {
                             currentSpider = null
                             loadConfig(url)
                             toast("已保存点播地址，正在重新加载")
+                        }
+                        "search" -> {
+                            searchQuery = url.trim()
+                            toast("已填入搜索词，按搜索继续")
                         }
                         "lives" -> {
                             livesOverride = url.trim()
@@ -929,6 +935,8 @@ fun TvBoxApp() {
                     currentSpider?.let { site -> openDetail(site, item.id, item.name) }
                 },
                 onDismiss = { showSearch = false },
+                // 功能键里的二维码：和设置页点播一样弹扫码推送
+                onScan = { pushLinkTarget = "search" },
             )
         }
 

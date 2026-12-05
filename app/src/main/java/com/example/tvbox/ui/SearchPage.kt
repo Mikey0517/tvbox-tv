@@ -42,7 +42,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Backspace
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Search
 
 /**
@@ -64,6 +64,11 @@ private val KEY_ROWS = listOf(
     listOf("9"),
 )
 
+private val DIGIT_ROWS = listOf(
+    listOf("1", "2", "3", "4", "5", "6"),
+    listOf("7", "8", "9", "0"),
+)
+
 @Composable
 fun SearchPage(
     query: String,
@@ -75,8 +80,11 @@ fun SearchPage(
     onSubmit: () -> Unit,
     onPick: (VodItem) -> Unit,
     onDismiss: () -> Unit,
+    /** 功能键里那个二维码：点了弹扫码推送，和设置页点播一致 */
+    onScan: () -> Unit = {},
 ) {
     BackHandler { onDismiss() }
+    var digits by remember { mutableStateOf(false) }
 
     var caret by remember { mutableIntStateOf(query.length) }
     val submitRequester = remember { FocusRequester() }
@@ -160,19 +168,20 @@ fun SearchPage(
                     modifier = Modifier.padding(top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    KeyTile(icon = Icons.Filled.GridView) {}
+                    KeyTile(icon = Icons.Filled.GridView) { digits = !digits }
                     KeyTile(icon = Icons.Filled.ArrowBack) { caret = (caret - 1).coerceAtLeast(0) }
                     KeyTile(icon = Icons.Filled.ArrowForward) { caret = (caret + 1).coerceAtMost(query.length) }
                     KeyTile(icon = Icons.Filled.Backspace) { erase() }
                     KeyTile(icon = Icons.Filled.Search, requester = submitRequester) {
                         if (query.isNotBlank()) onSubmit()
                     }
-                    KeyTile(icon = Icons.Filled.Home, requester = backRequester, onClick = onDismiss)
+                    KeyTile(icon = Icons.Filled.QrCode2, requester = backRequester, onClick = onScan)
                 }
 
                 // 6 列键盘
+                val rows = if (digits) DIGIT_ROWS else KEY_ROWS
                 Column(Modifier.padding(top = 8.dp)) {
-                    KEY_ROWS.forEach { row ->
+                    rows.forEach { row ->
                         Row(
                             modifier = Modifier.padding(bottom = 6.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -218,7 +227,7 @@ fun SearchPage(
                         }
                     } else if (results.isEmpty()) {
                         items(hotWords, key = { "hot-" + it }) { word ->
-                            Pill(text = word) {
+                            Pill(text = word, compact = true) {
                                 onQueryChange(word)
                                 caret = word.length
                                 onSubmit()
@@ -237,16 +246,27 @@ fun SearchPage(
 
 /** 历史/热搜/结果用的胶囊。 */
 @Composable
-private fun Pill(text: String, onClick: () -> Unit) {
+private fun Pill(text: String, compact: Boolean = false, onClick: () -> Unit) {
     TvTile(
-        modifier = Modifier.fillMaxWidth(),
+        // 热搜是 tag：宽度跟着文字走；历史还是整行
+        modifier = if (compact) Modifier else Modifier.fillMaxWidth(),
         onClick = onClick,
         radius = 12.dp,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        contentPadding = if (compact) {
+            PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+        } else {
+            PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+        },
         contentAlignment = Alignment.CenterStart,
         background = TileBg,
     ) {
-        Text(text = text, fontSize = 15.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            text = text,
+            fontSize = if (compact) 13.sp else 15.sp,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
