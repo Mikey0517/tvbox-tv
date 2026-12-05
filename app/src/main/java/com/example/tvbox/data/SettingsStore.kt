@@ -37,6 +37,27 @@ class SettingsStore(context: Context) {
     val livesOverride: Flow<String> = dataStore.data.map { it[KEY_LIVES].orEmpty() }
     val wallpaperOverride: Flow<String> = dataStore.data.map { it[KEY_WALLPAPER].orEmpty() }
 
+    /** 搜索历史（换行分隔存一条字符串，最多 20 条；重启不丢）。 */
+    val searchHistory: Flow<List<String>> = dataStore.data.map { prefs ->
+        prefs[KEY_SEARCH_HISTORY].orEmpty()
+            .split('\n')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+    }
+
+    suspend fun readSearchHistory(): List<String> = searchHistory.first()
+
+    suspend fun saveSearchHistory(items: List<String>) {
+        dataStore.edit { prefs ->
+            prefs[KEY_SEARCH_HISTORY] = items
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .take(20)
+                .joinToString("\n")
+        }
+    }
+
     suspend fun readConfigUrl(): String = configUrl.first()
 
     suspend fun readServerUrl(): String = serverUrl.first()
@@ -114,6 +135,7 @@ class SettingsStore(context: Context) {
     }
 
     private companion object {
+        val KEY_SEARCH_HISTORY = stringPreferencesKey("search_history")
         val KEY_CONFIG_URL = stringPreferencesKey("config_url")
         val KEY_SERVER_URL = stringPreferencesKey("server_url")
         val KEY_SPIDER_KEY = stringPreferencesKey("spider_key")

@@ -506,6 +506,7 @@ fun TvBoxApp() {
         wallpaperOverride = runCatching { settings.readWallpaperOverride() }.getOrDefault("")
         configHistory = runCatching { historyStore.configHistory() }.getOrDefault(emptyList())
         liveHistory = runCatching { historyStore.liveHistory() }.getOrDefault(emptyList())
+        searchHistory = runCatching { settings.readSearchHistory() }.getOrDefault(emptyList())
         serverUrl = settings.readServerUrl()
         // 更新用的服务器地址也不再保留局域网值：迁到公网
         if (serverUrl.isNotBlank() && ServerEndpoint.isLan(serverUrl)) {
@@ -939,6 +940,7 @@ fun TvBoxApp() {
                     val word = searchQuery.trim()
                     if (word.isNotBlank()) {
                         searchHistory = (listOf(word) + searchHistory.filter { it != word }).take(20)
+                        scope.launch { runCatching { settings.saveSearchHistory(searchHistory) } }
                         currentSpider?.let { site -> doSearch(site, word) }
                     }
                 },
@@ -946,7 +948,13 @@ fun TvBoxApp() {
                     showSearch = false
                     currentSpider?.let { site -> openDetail(site, item.id, item.name) }
                 },
-                onDismiss = { showSearch = false },
+                // 退出搜索页：关页面 + 清空关键词和结果（下次进来是干净的）
+                onDismiss = {
+                    showSearch = false
+                    searchQuery = ""
+                    searchResults = emptyList()
+                    searchStatus = LoadStatus.Idle
+                },
                 // 功能键里的二维码：直接在搜索页上弹扫码推送（弹窗层级已排到搜索页之后）
                 onScan = { pushLinkTarget = "search" },
                 siteName = currentSpider?.name.orEmpty(),

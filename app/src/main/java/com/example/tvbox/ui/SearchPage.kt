@@ -241,8 +241,22 @@ fun SearchPage(
 
             // ---------------- 右：热搜 / 结果 ----------------
             Column(Modifier.width(360.dp).fillMaxHeight()) {
+                // 输入框有词时右栏变「建议」：从历史/热搜/已出结果里筛出包含关键词的
+                val suggestions = if (query.isBlank()) {
+                    emptyList()
+                } else {
+                    (history + hotWords + results.map { it.name })
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() && it != query.trim() && it.contains(query.trim(), ignoreCase = true) }
+                        .distinct()
+                        .take(12)
+                }
                 Text(
-                    text = if (results.isEmpty()) "热搜" else "结果 " + results.size,
+                    text = when {
+                        results.isNotEmpty() -> "结果 " + results.size
+                        query.isNotBlank() -> "建议"
+                        else -> "热搜"
+                    },
                     fontSize = 22.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Color.White,
@@ -259,7 +273,16 @@ fun SearchPage(
                     modifier = Modifier.padding(top = 16.dp).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    if (results.isEmpty() && hotWords.isEmpty()) {
+                    if (results.isEmpty() && query.isNotBlank() && suggestions.isNotEmpty()) {
+                        // 建议列表（点一下直接搜这个词）
+                        items(suggestions, key = { "sg-" + it }) { word ->
+                            Pill(text = word, compact = true) {
+                                onQueryChange(word)
+                                caret = word.length
+                                onSubmit()
+                            }
+                        }
+                    } else if (results.isEmpty() && hotWords.isEmpty()) {
                         // 热搜还在拉的时候先给占位，别让右栏空着
                         items(6) { index ->
                             // 占位和热搜 tag 同尺寸：宽度跟内容走、13sp 高度
