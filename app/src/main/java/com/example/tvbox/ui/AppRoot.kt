@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.example.tvbox.BuildConfig
+import com.example.tvbox.data.ConfigCache
 import com.example.tvbox.data.FavoriteItem
 import com.example.tvbox.data.FilterGroup
 import com.example.tvbox.data.FavoritesStore
@@ -210,41 +211,61 @@ fun TvBoxApp() {
             return
         }
         configStatus = LoadStatus.Loading
+        // 1) 先用本地缓存秒开
+        val cached = ConfigCache.load(context)
+        if (cached != null) {
+            runCatching { TvBoxConfigParser.parse(cached.first) }.onSuccess {
+                config = it
+                configStatus = LoadStatus.Success
+            }
+        }
+        // 2) 带 ETag 回源校验：304 或内容没变就什么都不做
         runCatching {
             withContext(Dispatchers.IO) {
-                // 有的源按 UA 分流：浏览器 UA 拿到的是一张网页，okhttp UA 才给配置 JSON
-                // （例：https://tv.菜妮丝.top）。先按默认 UA 取，不是 JSON 就换 okhttp UA 重取一次。
-                // 优先用配置里那个源；失败了自动退回公网源（家里 NAT 回环不通时的救命路径）
-                runCatching {
-                    var text = Http.getRetry(url)
-                    if (!looksLikeJson(text)) text = Http.getRetry(url, userAgent = "okhttp/4.12.0")
-                    TvBoxConfigParser.parse(text)
-                }.getOrElse { first ->
-                    if (url.trim() == ServerEndpoint.PUBLIC_CONFIG) throw first
-                    var text = Http.getRetry(ServerEndpoint.PUBLIC_CONFIG)
-                    if (!looksLikeJson(text)) {
-                        text = Http.getRetry(ServerEndpoint.PUBLIC_CONFIG, userAgent = "okhttp/4.12.0")
+                val response = runCatching { Http.getConditional(url, cached?.second) }
+                    .getOrElse {
+                        if (url.trim() == ServerEndpoint.PUBLIC_CONFIG) throw it
+                        Http.getConditional(ServerEndpoint.PUBLIC_CONFIG, cached?.second)
                     }
-                    TvBoxConfigParser.parse(text)
+                when {
+                    response.code == 304 -> null
+                    response.code in 200..299 -> {
+                        val body = response.body.orEmpty()
+                        if (body.isBlank() || !looksLikeJson(body)) {
+                            throw IllegalStateException("配置返回的不是 JSON：" + body.take(80))
+                        }
+                        if (cached != null && cached.first == body) {
+                            // 内容一致（服务端没给 ETag 时的兜底）
+                            null
+                        } else {
+                            val parsed = TvBoxConfigParser.parse(body)
+                            ConfigCache.save(context, body, response.etag)
+                            parsed
+                        }
+                    }
+                    else -> throw IllegalStateException("配置加载失败：HTTP " + response.code)
                 }
             }
         }
-            .onSuccess {
-                config = it
-                configStatus = LoadStatus.Success
-                // 记住这次用过的配置源和里面的直播源
-                runCatching {
-                    historyStore.addConfig(url)
-                    configHistory = historyStore.configHistory()
-                    historyStore.addLives(
-                        it.lives.map { live -> live.name + "|" + live.url }.filter { entry -> entry.contains('|') },
-                    )
-                    liveHistory = historyStore.liveHistory()
+            .onSuccess { parsed ->
+                if (parsed != null) {
+                    config = parsed
+                    configStatus = LoadStatus.Success
+                    runCatching {
+                        historyStore.addConfig(url)
+                        configHistory = historyStore.configHistory()
+                        historyStore.addLives(
+                            parsed.lives.map { live -> live.name + "|" + live.url }.filter { entry -> entry.contains('|') },
+                        )
+                        liveHistory = historyStore.liveHistory()
+                    }
                 }
             }
             .onFailure {
-                config = null
-                configStatus = LoadStatus.Error(it.message ?: it.toString())
+                // 有缓存就继续用缓存，别因为一次网络失败把界面清空
+                if (config == null) {
+                    configStatus = LoadStatus.Error(it.message ?: it.toString())
+                }
             }
     }
 

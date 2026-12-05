@@ -88,6 +88,26 @@ object Http {
         return callWith(httpClient, url, request) { it.string() }
     }
 
+    /** 条件请求结果：304 时 body 为 null。 */
+    data class Conditional(val code: Int, val body: String?, val etag: String?)
+
+    /**
+     * 条件 GET：带上上次的 ETag，服务端配置没变会回 304（不传 body）。
+     * 这里不把 304 当错误，也不重试（配置拉取失败时上层有兜底）。
+     */
+    fun getConditional(url: String, etag: String?): Conditional {
+        val builder = Request.Builder()
+            .url(url)
+            .header("User-Agent", USER_AGENT)
+            .header("Accept", "application/json, text/plain, */*")
+            .get()
+        if (!etag.isNullOrBlank()) builder.header("If-None-Match", etag)
+        return client.newCall(builder.build()).execute().use { response ->
+            val body = if (response.code == 304) null else response.body.string()
+            Conditional(response.code, body, response.header("ETag"))
+        }
+    }
+
     /**
      * 带重试的 GET：公网 + 家庭网络偶发解析/连接超时时重试几次，
      * 避免一次抖动就让配置加载直接失败（真机上出现过：浏览器能开、App 直接超时）。
