@@ -517,7 +517,10 @@ fun TvBoxApp() {
                 onOpenLive = { showLivePicker = true },
                 onSearch = {
                     showSearch = true
-                    // 热搜词取自聚合库（最新的片名），拿不到就空着，不影响搜索
+                    // 热搜先用「首页推荐」的片名兜底（离线也有内容），再尝试从聚合库拿最新的
+                    if (hotWords.isEmpty()) {
+                        hotWords = home?.items.orEmpty().map { it.name }.filter { it.isNotBlank() }.take(20)
+                    }
                     if (hotWords.isEmpty()) {
                         scope.launch {
                             hotWords = runCatching {
