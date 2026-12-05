@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -123,6 +124,13 @@ fun HomeScreen(
 ) {
     val spiderRequester = remember { FocusRequester() }
     val liveRequester = remember { FocusRequester() }
+    // 工具栏占位块的呼吸动画（站点没加载完时用）
+    val quickActionPulse by rememberInfiniteTransition(label = "quick-action-skeleton").animateFloat(
+        initialValue = 0.35f,
+        targetValue = 0.7f,
+        animationSpec = infiniteRepeatable(animation = tween(800), repeatMode = RepeatMode.Reverse),
+        label = "quick-action-alpha",
+    )
     val searchRequester = remember { FocusRequester() }
     val settingsRequester = remember { FocusRequester() }
     val favoritesRequester = remember { FocusRequester() }
@@ -271,12 +279,25 @@ fun HomeScreen(
                     modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    QuickAction("直播", Icons.Outlined.LiveTv, liveRequester, onOpenLive, Modifier.weight(1f))
-                    QuickAction("搜索", Icons.Outlined.Search, searchRequester, onSearch, Modifier.weight(1f))
-                    QuickAction("收藏", Icons.Outlined.StarBorder, favoritesRequester, onOpenFavorites, Modifier.weight(1f))
-                    QuickAction("推送", Icons.Outlined.CloudUpload, pushRequester, onPush, Modifier.weight(1f))
-                    QuickAction("历史", Icons.Outlined.History, historyRequester, onOpenHistory, Modifier.weight(1f))
-                    QuickAction("设置", Icons.Outlined.Settings, settingsRequester, onOpenSettings, Modifier.weight(1f))
+                    if (loading && spiderName.isBlank()) {
+                        // 站点还没加载出来：这一排先用同尺寸占位块，免得点了进到空站点里
+                        repeat(6) {
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .height(52.dp)
+                                    .alpha(quickActionPulse)
+                                    .background(TvBoxColors.Surface, RoundedCornerShape(8.dp)),
+                            )
+                        }
+                    } else {
+                        QuickAction("直播", Icons.Outlined.LiveTv, liveRequester, onOpenLive, Modifier.weight(1f))
+                        QuickAction("搜索", Icons.Outlined.Search, searchRequester, onSearch, Modifier.weight(1f))
+                        QuickAction("收藏", Icons.Outlined.StarBorder, favoritesRequester, onOpenFavorites, Modifier.weight(1f))
+                        QuickAction("推送", Icons.Outlined.CloudUpload, pushRequester, onPush, Modifier.weight(1f))
+                        QuickAction("历史", Icons.Outlined.History, historyRequester, onOpenHistory, Modifier.weight(1f))
+                        QuickAction("设置", Icons.Outlined.Settings, settingsRequester, onOpenSettings, Modifier.weight(1f))
+                    }
                 }
             }
 
