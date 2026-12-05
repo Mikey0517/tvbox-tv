@@ -518,8 +518,9 @@ fun TvBoxApp() {
                         val key = name + "|" + item.id
                         if (seen.add(key)) {
                             merged.add(item)
-                            // 聚合源里的每条数据带真实源站名（非凡/百度/无尽），用它当角标和筛选 chip
-                            labels[key] = item.sourceLabel?.takeIf { it.isNotBlank() } ?: name
+                            // 角标和筛选 chip 用站点自己的名字（自建源就是「Mikey的资源库」），
+                            // 不暴露后面聚合了哪几家源站
+                            labels[key] = name
                         }
                     }
                 }
