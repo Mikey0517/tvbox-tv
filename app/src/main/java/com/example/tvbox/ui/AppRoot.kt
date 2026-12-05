@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -137,6 +138,8 @@ fun TvBoxApp() {
     var searchQuery by remember { mutableStateOf("") }
     var searchStatus by remember { mutableStateOf<LoadStatus>(LoadStatus.Idle) }
     var searchResults by remember { mutableStateOf<List<VodItem>>(emptyList()) }
+    // 每次搜索发一个号：用户中途返回/换词后，上一轮迟到的结果直接丢掉
+    var searchToken by remember { mutableIntStateOf(0) }
 
     // 其它页面状态
     var siteItems by remember { mutableStateOf<List<VodItem>>(emptyList()) }
@@ -407,6 +410,8 @@ fun TvBoxApp() {
         if (keyword.isBlank()) return
         searchStatus = LoadStatus.Loading
         searchResults = emptyList()
+        searchSites = emptyMap()
+        val token = ++searchToken
         scope.launch {
             // 先查「一定靠谱」的那批：自建源 + 当前站点（CMS 类）+ 其它 CMS 站点，6 秒超时。
             // spider 站点（type=3）单独放到第二轮：加固包经常 8 秒都不回，混在第一轮里
@@ -477,6 +482,10 @@ fun TvBoxApp() {
             val ordered = top + rest
             merged.clear()
             merged.addAll(ordered)
+            if (token != searchToken) {
+                android.util.Log.i("TvBoxSearch", "结果已过期（用户返回/换词），丢弃: " + keyword)
+                return@launch
+            }
             searchSites = labels
             if (merged.isEmpty()) {
                 searchResults = emptyList()
@@ -619,7 +628,8 @@ fun TvBoxApp() {
                     showSearch = true
                     // 热搜先用「首页推荐」的片名兜底（离线也有内容），再尝试从聚合库拿最新的
                     if (hotWords.isEmpty()) {
-                        hotWords = home?.items.orEmpty().map { it.name }.filter { it.isNotBlank() }.take(20)
+                        hotWords = home?.items.orEmpty().map { it.name }
+                            .filter { it.isNotBlank() }.distinct().take(20)
                     }
                     if (hotWords.isEmpty()) {
                         scope.launch {
@@ -630,7 +640,7 @@ fun TvBoxApp() {
                                     val array = org.json.JSONObject(body).optJSONArray("words")
                                         ?: return@withContext emptyList<String>()
                                     (0 until array.length()).map { array.optString(it) }
-                                        .filter { it.isNotBlank() }
+                                        .filter { it.isNotBlank() }.distinct()
                                 }
                             }.onFailure { android.util.Log.w("TvBoxHot", "热搜拉取失败: " + it) }
                                 .onSuccess { android.util.Log.i("TvBoxHot", "热搜 " + it.size + " 条") }
@@ -988,6 +998,7 @@ fun TvBoxApp() {
                 },
                 // 退出搜索页：关页面 + 清空关键词和结果（下次进来是干净的）
                 onDismiss = {
+                    searchToken += 1
                     showSearch = false
                     searchQuery = ""
                     searchResults = emptyList()
@@ -998,6 +1009,8 @@ fun TvBoxApp() {
                 siteName = currentSpider?.name.orEmpty(),
                 resultSites = searchSites,
                 onBackToSearch = {
+                    // 返回输入页：让还在跑的搜索作废，别等结果回来又把结果页顶出来
+                    searchToken += 1
                     searchResults = emptyList()
                     searchStatus = LoadStatus.Idle
                 },

@@ -1,6 +1,11 @@
 package com.example.tvbox.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Spacer
@@ -9,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -115,9 +122,11 @@ fun SearchPage(
     /** 每条结果属于哪个站点（key = 站点名|vodId） */
     resultSites: Map<String, String> = emptyMap(),
 ) {
-    // 有结果就切到「结果页」：标题 + 站点 chip + 海报网格（对齐念心TV）
-    if (results.isNotEmpty() && status !is LoadStatus.Loading) {
-        SearchResultsPage(query, siteName, results, resultSites, onPick, onBackToSearch)
+    // 一点搜索就切到「结果页」：标题 + 站点 chip + 海报网格（对齐念心TV）。
+    // 加载中先给骨架占位，不然点了词条还停在输入页，看着像没反应。
+    val loading = status is LoadStatus.Loading
+    if (loading || results.isNotEmpty()) {
+        SearchResultsPage(query, siteName, results, resultSites, loading, onPick, onBackToSearch)
         return
     }
     BackHandler { onDismiss() }
@@ -166,11 +175,13 @@ fun SearchPage(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    items(history, key = { "h-" + it }) { word ->
-                        // 历史也用 tag 样式，和热搜一致
+                    // 去重后再当 key：库里/历史里重复会让 LazyColumn 直接崩
+                    items(history.distinct(), key = { "h-" + it }) { word ->
+                        // 历史也用 tag 样式，和热搜一致；点一下就直接搜（用户不用再按 🔍）
                         Pill(text = word, compact = true) {
                             onQueryChange(word)
                             caret = word.length
+                            onSubmit(word)
                         }
                     }
                 }
@@ -360,7 +371,7 @@ fun SearchPage(
                             )
                         }
                     } else if (results.isEmpty()) {
-                        items(hotWords, key = { "hot-" + it }) { word ->
+                        items(hotWords.distinct(), key = { "hot-" + it }) { word ->
                             Pill(text = word, compact = true) {
                                 onQueryChange(word)
                                 caret = word.length
@@ -389,13 +400,22 @@ private fun SearchResultsPage(
     siteName: String,
     results: List<VodItem>,
     resultSites: Map<String, String>,
+    loading: Boolean,
     onPick: (VodItem) -> Unit,
     onBack: () -> Unit,
 ) {
     BackHandler { onBack() }
     val firstRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { requestFocusWhenReady(firstRequester) }
+    // 加载中卡片还没生成，等出结果再抢焦点
+    LaunchedEffect(loading) { if (!loading) requestFocusWhenReady(firstRequester) }
     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    // 骨架呼吸一下，避免看起来像卡死
+    val pulse by rememberInfiniteTransition(label = "skeleton").animateFloat(
+        initialValue = 0.45f,
+        targetValue = 0.9f,
+        animationSpec = infiniteRepeatable(animation = tween(700), repeatMode = RepeatMode.Reverse),
+        label = "alpha",
+    )
 
     Column(
         modifier = Modifier
@@ -414,28 +434,41 @@ private fun SearchResultsPage(
             modifier = Modifier.padding(top = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            TvChip(
-                text = "全部",
-                selected = true,
-                requester = remember { FocusRequester() },
-                radius = 20.dp,
-                small = true,
-                onClick = onBack,
-            )
-            // 每个出结果的站点一个 chip（去重）
-            (resultSites.values.toList() + siteName)
-                .filter { it.isNotBlank() }
-                .distinct()
-                .forEach { name ->
-                    TvChip(
-                        text = name,
-                        selected = name == siteName,
-                        requester = remember { FocusRequester() },
-                        radius = 20.dp,
-                        small = true,
-                        onClick = {},
+            if (loading) {
+                // spider/站点区域：搜索还在跑，先放几个占位 chip
+                repeat(3) { index ->
+                    Box(
+                        Modifier
+                            .width(if (index == 0) 72.dp else 132.dp)
+                            .height(36.dp)
+                            .alpha(pulse)
+                            .background(TileBg, androidx.compose.foundation.shape.RoundedCornerShape(20.dp)),
                     )
                 }
+            } else {
+                TvChip(
+                    text = "全部",
+                    selected = true,
+                    requester = remember { FocusRequester() },
+                    radius = 20.dp,
+                    small = true,
+                    onClick = onBack,
+                )
+                // 每个出结果的站点一个 chip（去重）
+                (resultSites.values.toList() + siteName)
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                    .forEach { name ->
+                        TvChip(
+                            text = name,
+                            selected = name == siteName,
+                            requester = remember { FocusRequester() },
+                            radius = 20.dp,
+                            small = true,
+                            onClick = {},
+                        )
+                    }
+            }
         }
         androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
             columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(5),
@@ -444,6 +477,18 @@ private fun SearchResultsPage(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (loading) {
+                // card 区域骨架：和海报同尺寸（2:3），出结果就被真卡片替换
+                items(10) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(2f / 3f)
+                            .alpha(pulse)
+                            .background(TileBg, androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
+                    )
+                }
+            }
             items(results.size) { index ->
                 val item = results[index]
                 val label = resultSites[siteName + "|" + item.id]
