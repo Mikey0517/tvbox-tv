@@ -16,6 +16,8 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
@@ -128,7 +130,7 @@ fun SearchPage(
 
     Box(Modifier.fillMaxSize().background(PageBg)) {
         Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // ---------------- 左：历史 ----------------
@@ -149,7 +151,13 @@ fun SearchPage(
             }
 
             // ---------------- 中：输入 + 功能键 + 键盘 ----------------
-            Column(Modifier.weight(1f).fillMaxHeight()) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    // 尺寸按念心TV 保持不变；放不下时中间栏可以上下滚动，焦点走到最后一行也能看见
+                    .verticalScroll(rememberScrollState()),
+            ) {
                 // 输入显示行：✓ 图标 + 关键字
                 Row(
                     modifier = Modifier
@@ -186,8 +194,8 @@ fun SearchPage(
 
                 // 功能键（照念心TV）：二维码 / ← / → / ⌫ / 搜索 / 小房子
                 Row(
-                    modifier = Modifier.padding(top = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     KeyTile(icon = Icons.Filled.QrCode2, requester = backRequester, onClick = onScan)
                     KeyTile(icon = Icons.Filled.ArrowBack) { caret = (caret - 1).coerceAtLeast(0) }
@@ -202,11 +210,11 @@ fun SearchPage(
 
                 // 6 列键盘
                 val rows = keyRows(digits)
-                Column(Modifier.padding(top = 6.dp)) {
+                Column(Modifier.padding(top = 8.dp)) {
                     rows.forEach { row ->
                         Row(
-                            modifier = Modifier.padding(bottom = 5.dp),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.padding(bottom = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             row.forEach { ch ->
                                 if (ch == "⌨") {
@@ -306,7 +314,7 @@ private fun KeyTile(
     onClick: () -> Unit,
 ) {
     TvTile(
-        modifier = Modifier.size(30.dp),
+        modifier = Modifier.size(33.dp),
         onClick = onClick,
         requester = requester,
         radius = 8.dp,
