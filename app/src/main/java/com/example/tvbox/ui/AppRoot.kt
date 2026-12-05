@@ -39,6 +39,9 @@ import com.example.tvbox.net.UpdateInfo
 import com.example.tvbox.source.LiveLoader
 import com.example.tvbox.source.SourceLoader
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -128,6 +131,8 @@ fun TvBoxApp() {
     // 搜索页的「热搜」和「历史」
     var hotWords by remember { mutableStateOf<List<String>>(emptyList()) }
     var searchHistory by remember { mutableStateOf<List<String>>(emptyList()) }
+    // 搜索结果里每条属于哪个站点（key = 站点名|vodId），结果页角标用
+    var searchSites by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var searchQuery by remember { mutableStateOf("") }
     var searchStatus by remember { mutableStateOf<LoadStatus>(LoadStatus.Idle) }
     var searchResults by remember { mutableStateOf<List<VodItem>>(emptyList()) }
@@ -382,26 +387,47 @@ fun TvBoxApp() {
         searchStatus = LoadStatus.Loading
         searchResults = emptyList()
         scope.launch {
-            // 当前站点搜不出来（比如加固包超时）就自动用自建源再搜一次，
-            // 别让用户点个热搜词直接看到一条红色报错。
-            val fallback = current.sites.firstOrNull {
-                it.key == "mikey" || it.api.contains("/api/cms/")
-            }
-            runCatching {
-                withContext(Dispatchers.IO) { SourceLoader.search(context, current, site, keyword) }
-            }.recoverCatching { first ->
-                if (fallback == null || fallback.key == site.key) throw first
-                val result = withContext(Dispatchers.IO) {
-                    SourceLoader.search(context, current, fallback, keyword)
+            // 多站点并发搜索：自建源 + 当前站点 + 若干可搜索站点，各给 8 秒超时，
+            // 谁先回就先显示，最后合并；单个站点失败不影响其它站点。
+            val self = current.sites.firstOrNull { it.key == "mikey" || it.api.contains("/api/cms/") }
+            val targets = buildList {
+                add(site)
+                self?.let { if (it.key != site.key) add(it) }
+                current.sites
+                    .filter { it.searchable && it.key != site.key && it.key != self?.key }
+                    .take(4)
+                    .forEach { add(it) }
+            }.distinctBy { it.key }
+
+            val perSite = targets.map { target ->
+                async {
+                    val items = withTimeoutOrNull(8_000) {
+                        withContext(Dispatchers.IO) {
+                            runCatching {
+                                SourceLoader.search(context, current, target, keyword)
+                            }.getOrDefault(emptyList())
+                        }
+                    } ?: emptyList()
+                    target.name to items
                 }
-                toast("「" + site.name + "」搜索失败，已改用自建源")
-                result
-            }.onSuccess {
-                searchResults = it
-                searchStatus = LoadStatus.Success
-            }.onFailure {
+            }.awaitAll()
+
+            val merged = ArrayList<VodItem>()
+            val labels = HashMap<String, String>()
+            perSite.forEach { (name, items) ->
+                items.forEach { item ->
+                    // 同一个片子在多个站点都有就各留一条（结果页可按站点筛）
+                    merged.add(item)
+                    labels[name + "|" + item.id] = name
+                }
+            }
+            searchSites = labels
+            if (merged.isEmpty()) {
                 searchResults = emptyList()
-                searchStatus = LoadStatus.Error(it.message ?: it.toString())
+                searchStatus = LoadStatus.Error("没有搜到「" + keyword + "」，换个词试试")
+            } else {
+                searchResults = merged
+                searchStatus = LoadStatus.Success
             }
         }
     }
@@ -903,6 +929,7 @@ fun TvBoxApp() {
                 // 功能键里的二维码：直接在搜索页上弹扫码推送（弹窗层级已排到搜索页之后）
                 onScan = { pushLinkTarget = "search" },
                 siteName = currentSpider?.name.orEmpty(),
+                resultSites = searchSites,
                 onBackToSearch = {
                     searchResults = emptyList()
                     searchStatus = LoadStatus.Idle

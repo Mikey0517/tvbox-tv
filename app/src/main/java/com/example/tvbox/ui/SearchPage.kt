@@ -106,10 +106,12 @@ fun SearchPage(
     siteName: String = "",
     /** 从结果页返回搜索输入页 */
     onBackToSearch: () -> Unit = {},
+    /** 每条结果属于哪个站点（key = 站点名|vodId） */
+    resultSites: Map<String, String> = emptyMap(),
 ) {
     // 有结果就切到「结果页」：标题 + 站点 chip + 海报网格（对齐念心TV）
     if (results.isNotEmpty() && status !is LoadStatus.Loading) {
-        SearchResultsPage(query, siteName, results, onPick, onBackToSearch)
+        SearchResultsPage(query, siteName, results, resultSites, onPick, onBackToSearch)
         return
     }
     BackHandler { onDismiss() }
@@ -297,6 +299,7 @@ private fun SearchResultsPage(
     query: String,
     siteName: String,
     results: List<VodItem>,
+    resultSites: Map<String, String>,
     onPick: (VodItem) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -330,16 +333,20 @@ private fun SearchResultsPage(
                 small = true,
                 onClick = onBack,
             )
-            if (siteName.isNotBlank()) {
-                TvChip(
-                    text = siteName,
-                    selected = false,
-                    requester = remember { FocusRequester() },
-                    radius = 20.dp,
-                    small = true,
-                    onClick = {},
-                )
-            }
+            // 每个出结果的站点一个 chip（去重）
+            (resultSites.values.toList() + siteName)
+                .filter { it.isNotBlank() }
+                .distinct()
+                .forEach { name ->
+                    TvChip(
+                        text = name,
+                        selected = name == siteName,
+                        requester = remember { FocusRequester() },
+                        radius = 20.dp,
+                        small = true,
+                        onClick = {},
+                    )
+                }
         }
         androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
             columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(5),
@@ -350,12 +357,16 @@ private fun SearchResultsPage(
         ) {
             items(results.size) { index ->
                 val item = results[index]
+                val label = resultSites[siteName + "|" + item.id]
+                    ?: resultSites.entries.firstOrNull { it.key.endsWith("|" + item.id) }?.value
+                    ?: siteName.ifBlank { null }
                 PosterCard(
                     item = item,
                     requester = if (index == 0) firstRequester else remember { FocusRequester() },
                     onClick = { onPick(item) },
-                    siteLabel = siteName.ifBlank { null },
-                    progressLabel = item.remarks.ifBlank { null },
+                    siteLabel = label,
+                    // 搜索结果不显示「上次看到第几集」那种绿色条（只有最近观看才有）
+                    progressLabel = null,
                 )
             }
         }
