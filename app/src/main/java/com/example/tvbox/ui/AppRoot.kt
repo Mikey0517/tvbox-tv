@@ -869,6 +869,7 @@ fun TvBoxApp() {
                         }
                         "search" -> {
                             searchQuery = url.trim()
+                            showSearch = true
                             toast("已填入搜索词，按搜索继续")
                         }
                         "lives" -> {
@@ -935,8 +936,11 @@ fun TvBoxApp() {
                     currentSpider?.let { site -> openDetail(site, item.id, item.name) }
                 },
                 onDismiss = { showSearch = false },
-                // 功能键里的二维码：和设置页点播一样弹扫码推送
-                onScan = { pushLinkTarget = "search" },
+                // 功能键里的二维码：先收起搜索页，再弹扫码推送（否则弹窗被搜索页盖住）
+                onScan = {
+                    showSearch = false
+                    pushLinkTarget = "search"
+                },
             )
         }
 
