@@ -9,6 +9,8 @@ data class VodItem(
     val year: String,
     val area: String,
     val typeName: String,
+    /** 数据来自哪个源站（后端 vod_src，例如「非凡影视」）；spider 源没有这个字段 */
+    val sourceLabel: String? = null,
 )
 
 /** 详情页：一部片 + 多条播放线路。 */

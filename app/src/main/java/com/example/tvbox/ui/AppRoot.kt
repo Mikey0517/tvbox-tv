@@ -18,6 +18,7 @@ import com.example.tvbox.data.FavoriteItem
 import com.example.tvbox.data.FilterGroup
 import com.example.tvbox.data.FavoritesStore
 import com.example.tvbox.data.HistoryStore
+import com.example.tvbox.data.PinyinIndexCache
 import com.example.tvbox.data.LiveChannel
 import com.example.tvbox.data.LivePlaylist
 import com.example.tvbox.data.SettingsStore
@@ -141,6 +142,8 @@ fun TvBoxApp() {
     var searchResults by remember { mutableStateOf<List<VodItem>>(emptyList()) }
     // 每次搜索发一个号：用户中途返回/换词后，上一轮迟到的结果直接丢掉
     var searchToken by remember { mutableIntStateOf(0) }
+    // 片名 + 拼音首字母索引（后端 /api/cms/names）：搜索建议、MHLS→猫和老鼠 都靠它
+    var nameIndex by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
 
     // 其它页面状态
     var siteItems by remember { mutableStateOf<List<VodItem>>(emptyList()) }
@@ -406,6 +409,16 @@ fun TvBoxApp() {
         )
     }
 
+    // 启动就把缓存里的片名索引读进来（没有就等搜索页那次去拉）
+    LaunchedEffect(Unit) {
+        if (nameIndex.isEmpty()) {
+            val cached = withContext(Dispatchers.IO) {
+                runCatching { PinyinIndexCache.load(context) }.getOrDefault(emptyList())
+            }
+            if (cached.isNotEmpty()) nameIndex = cached
+        }
+    }
+
     fun doSearch(site: TvBoxSite, keyword: String) {
         val current = config ?: return
         if (keyword.isBlank()) return
@@ -413,6 +426,21 @@ fun TvBoxApp() {
         searchResults = emptyList()
         searchSites = emptyMap()
         val token = ++searchToken
+        // 纯字母/数字：当拼音首字母处理，把对得上的中文片名也一起搜（MHLS → 猫和老鼠）
+        val keywordKey = keyword.trim()
+        val asciiKeyword = keywordKey.isNotEmpty() && keywordKey.all { it.code < 128 && it.isLetterOrDigit() }
+        val expanded = if (asciiKeyword && keywordKey.length >= 2) {
+            nameIndex.asSequence()
+                .filter { it.second.startsWith(keywordKey.lowercase()) }
+                .map { it.first }
+                .distinct()
+                // 短的优先：「MHLS」先试「猫和老鼠」，再试那些带副标题的长名字
+                .sortedBy { it.length }
+                .take(2)
+                .toList()
+        } else {
+            emptyList()
+        }
         scope.launch {
             // 先查「一定靠谱」的那批：自建源 + 当前站点（CMS 类）+ 其它 CMS 站点，6 秒超时。
             // spider 站点（type=3）单独放到第二轮：加固包经常 8 秒都不回，混在第一轮里
@@ -434,65 +462,88 @@ fun TvBoxApp() {
                     .forEach { add(it) }
             }.distinctBy { it.key }
 
+            /** 关键词命中的中文片名（MHLS → 猫和老鼠），一起拿去搜。 */
+            fun variantsOf(target: TvBoxSite): List<String> =
+                if (target.key == self?.key) (listOf(keywordKey) + expanded).distinct() else listOf(keywordKey)
+
             suspend fun searchOne(target: TvBoxSite, timeoutMs: Long): Pair<String, List<VodItem>> {
                 var timedOut = false
                 var failed: Throwable? = null
-                val items: List<VodItem> = try {
+                val found = LinkedHashMap<String, VodItem>()
+                val variants = variantsOf(target)
+                try {
                     withTimeoutOrNull(timeoutMs) {
-                        withContext(Dispatchers.IO) {
-                            SourceLoader.search(context, current, target, keyword)
+                        for (word in variants) {
+                            val part = withContext(Dispatchers.IO) {
+                                SourceLoader.search(context, current, target, word)
+                            }
+                            part.forEach { found.putIfAbsent(it.id, it) }
+                            if (found.size >= 20) break
                         }
-                    } ?: emptyList<VodItem>().also { timedOut = true }
+                    } ?: run { timedOut = true }
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     failed = e
-                    emptyList()
                 }
                 android.util.Log.i(
                     "TvBoxSearch",
-                    target.name + " type=" + target.type + " -> " + items.size + " 条" +
+                    target.name + " type=" + target.type + " 词=" + variants + " -> " + found.size + " 条" +
                         (if (timedOut) "（超时 " + timeoutMs + "ms）" else "") +
                         (failed?.let { "（异常 " + it + "）" } ?: ""),
                 )
-                return target.name to items
+                return target.name to found.values.toList()
             }
+
+            /** 合并各站结果 + 相关度排序（名字里带关键词/命中的片名排前面）。 */
+            fun collect(list: List<Pair<String, List<VodItem>>>): Pair<List<VodItem>, Map<String, String>> {
+                val merged = ArrayList<VodItem>()
+                val labels = HashMap<String, String>()
+                val seen = HashSet<String>()
+                list.forEach { (name, items) ->
+                    // 单个站点最多贡献 25 条，免得一个站把整页刷满
+                    items.take(25).forEach { item ->
+                        val key = name + "|" + item.id
+                        if (seen.add(key)) {
+                            merged.add(item)
+                            // 聚合源里的每条数据带真实源站名（非凡/百度/无尽），用它当角标和筛选 chip
+                            labels[key] = item.sourceLabel?.takeIf { it.isNotBlank() } ?: name
+                        }
+                    }
+                }
+                val keys = (listOf(keywordKey) + expanded).map { it.trim() }.filter { it.isNotBlank() }
+                fun hit(name: String) = keys.any { name.contains(it, ignoreCase = true) }
+                return (merged.filter { hit(it.name) } + merged.filterNot { hit(it.name) }) to labels
+            }
+
+            // spider 站点慢（加固包基本都超时），跟 CMS 那批并发跑：回来了再补进结果，不挡前面
+            val spiderJobs = spiderRound.map { target -> async { searchOne(target, 6_000) } }
 
             // 自建源要留足时间（后端搜索会顺手抓一轮源站，正常 2-4 秒；手机侧公网抖的时候更久）
-            var perSite = firstRound.map { target ->
+            val perSite = firstRound.map { target ->
                 async { searchOne(target, if (target.key == self?.key) 12_000 else 6_000) }
             }.awaitAll()
-            if (perSite.all { it.second.isEmpty() } && spiderRound.isNotEmpty()) {
-                // 第一轮颗粒无收，才去试 spider 站点
-                perSite = perSite + spiderRound.map { target -> async { searchOne(target, 6_000) } }.awaitAll()
-            }
 
-            val merged = ArrayList<VodItem>()
-            val labels = HashMap<String, String>()
-            perSite.forEach { (name, items) ->
-                // 单个站点最多贡献 25 条，免得一个站把整页刷满
-                items.take(25).forEach { item ->
-                    // 同一个片子在多个站点都有就各留一条（结果页可按站点筛）
-                    merged.add(item)
-                    labels[name + "|" + item.id] = name
-                }
-            }
-            // 有的站不按 wd 过滤、直接把最新一页甩回来：名字里带关键词的排前面，剩下的沉到后面
-            val top = merged.filter { it.name.contains(keyword, ignoreCase = true) }
-            val rest = merged.filterNot { it.name.contains(keyword, ignoreCase = true) }
-            val ordered = top + rest
-            merged.clear()
-            merged.addAll(ordered)
+            var (merged, labels) = collect(perSite)
             if (token != searchToken) {
                 android.util.Log.i("TvBoxSearch", "结果已过期（用户返回/换词），丢弃: " + keyword)
                 return@launch
             }
             searchSites = labels
-            if (merged.isEmpty()) {
-                searchResults = emptyList()
-                searchStatus = LoadStatus.Error("没有搜到「" + keyword + "」，换个词试试")
+            searchResults = merged
+            searchStatus = if (merged.isEmpty()) {
+                LoadStatus.Error("没有搜到「" + keyword + "」，换个词试试")
             } else {
-                searchResults = merged
+                LoadStatus.Success
+            }
+
+            // spider 那批回来了：有东西就并进去（没东西就当没发生）
+            val spiderResults = spiderJobs.awaitAll()
+            if (token != searchToken) return@launch
+            if (spiderResults.any { it.second.isNotEmpty() }) {
+                val (all, allLabels) = collect(perSite + spiderResults)
+                searchSites = allLabels
+                searchResults = all
                 searchStatus = LoadStatus.Success
             }
         }
@@ -631,6 +682,34 @@ fun TvBoxApp() {
                     if (hotWords.isEmpty()) {
                         hotWords = home?.items.orEmpty().map { it.name }
                             .filter { it.isNotBlank() }.distinct().take(20)
+                    }
+                    if (nameIndex.isEmpty()) {
+                        scope.launch {
+                            // 先读本地缓存（重启后秒开），没有再拉片名清单现算并存盘
+                            val cached = withContext(Dispatchers.IO) {
+                                runCatching { PinyinIndexCache.load(context) }.getOrDefault(emptyList())
+                            }
+                            if (cached.isNotEmpty()) {
+                                nameIndex = cached
+                                return@launch
+                            }
+                            runCatching {
+                                withContext(Dispatchers.IO) {
+                                    val body = Http.getRetry(ServerEndpoint.WAN_BASE + "/api/cms/names?n=6000")
+                                    val array = org.json.JSONObject(body).optJSONArray("names")
+                                        ?: org.json.JSONArray()
+                                    val names = (0 until array.length()).map { array.optString(it) }
+                                        .filter { it.isNotBlank() }
+                                        .distinct()
+                                    PinyinIndexCache.build(names).also { PinyinIndexCache.save(context, it) }
+                                }
+                            }.onSuccess { loaded ->
+                                if (loaded.isNotEmpty()) {
+                                    nameIndex = loaded
+                                    android.util.Log.i("TvBoxSearch", "片名拼音索引 " + loaded.size + " 条")
+                                }
+                            }
+                        }
                     }
                     if (hotWords.isEmpty()) {
                         scope.launch {
@@ -1019,6 +1098,7 @@ fun TvBoxApp() {
                 onScan = { pushLinkTarget = "search" },
                 siteName = currentSpider?.name.orEmpty(),
                 resultSites = searchSites,
+                nameIndex = nameIndex,
                 onBackToSearch = {
                     // 返回输入页：让还在跑的搜索作废，别等结果回来又把结果页顶出来
                     searchToken += 1

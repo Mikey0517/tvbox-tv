@@ -121,6 +121,8 @@ fun SearchPage(
     onBackToSearch: () -> Unit = {},
     /** 每条结果属于哪个站点（key = 站点名|vodId） */
     resultSites: Map<String, String> = emptyMap(),
+    /** 后端片名清单 + 拼音首字母：输入 MHLS 直接补出「猫和老鼠」 */
+    nameIndex: List<Pair<String, String>> = emptyList(),
 ) {
     // 一点搜索就切到「结果页」：标题 + 站点 chip + 海报网格（对齐念心TV）。
     // 加载中先给骨架占位，不然点了词条还停在输入页，看着像没反应。
@@ -308,10 +310,24 @@ fun SearchPage(
             Column(Modifier.width(398.dp).fillMaxHeight()) {
                 // 输入框有词时右栏变「建议」：从历史/热搜/已出结果里筛出包含关键词的
                 val keyword = query.trim()
+                // 纯字母/数字时按拼音首字母对片名清单：MHLS → 猫和老鼠、MHLS 大电影…
+                val asciiKeyword = keyword.isNotEmpty() && keyword.all { it.code < 128 && it.isLetterOrDigit() }
+                val initialsHits = if (asciiKeyword && keyword.length >= 2) {
+                    nameIndex.asSequence()
+                        .filter { it.second.startsWith(keyword.lowercase()) }
+                        .map { it.first }
+                        .distinct()
+                        // 名字短的排前面：MHLS 先把「猫和老鼠」给出来
+                        .sortedBy { it.length }
+                        .take(12)
+                        .toList()
+                } else {
+                    emptyList()
+                }
                 val suggestions = if (keyword.isBlank()) {
                     emptyList()
                 } else {
-                    (history + hotWords + results.map { it.name })
+                    (initialsHits + history + hotWords + results.map { it.name })
                         .map { it.trim() }
                         .filter { it.isNotEmpty() && it != keyword }
                         .filter { name ->
@@ -454,8 +470,8 @@ private fun SearchResultsPage(
                     small = true,
                     onClick = onBack,
                 )
-                // 每个出结果的站点一个 chip（去重）
-                (resultSites.values.toList() + siteName)
+                // 每个出结果的站点/源一个 chip（去重）；有源站名就不必再挂「Mikey的资源库」
+                (resultSites.values.toList().ifEmpty { listOf(siteName) })
                     .filter { it.isNotBlank() }
                     .distinct()
                     .forEach { name ->
@@ -505,21 +521,6 @@ private fun SearchResultsPage(
             }
         }
     }
-}
-
-/**
- * 取中文标题的拼音首字母（例如「熊出没」→ xcm），用于按字母搜索建议。
- * Android 24+ 有 ICU 的 Han-Latin 转换器；低版本或转换失败就返回空串（只按名称匹配）。
- */
-private fun pinyinInitials(text: String): String {
-    if (text.isBlank() || android.os.Build.VERSION.SDK_INT < 24) return ""
-    return runCatching {
-        val tr = android.icu.text.Transliterator.getInstance("Han-Latin")
-        tr.transliterate(text)
-            .split(' ', '-', '\'', '.')
-            .mapNotNull { word -> word.firstOrNull { it.isLetter() } }
-            .joinToString("")
-    }.getOrDefault("")
 }
 
 /** 历史/热搜/结果用的胶囊。 */

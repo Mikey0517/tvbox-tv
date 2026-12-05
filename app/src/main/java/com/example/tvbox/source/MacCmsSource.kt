@@ -76,6 +76,8 @@ object MacCmsSource {
                     year = obj.optString("vod_year"),
                     area = obj.optString("vod_area"),
                     typeName = obj.optString("type_name"),
+                    // 聚合后端会带 vod_src（非凡影视/百度影视/无尽影视），普通 CMS 没有就留空
+                    sourceLabel = obj.optString("vod_src").takeIf { it.isNotBlank() },
                 ),
             )
         }
