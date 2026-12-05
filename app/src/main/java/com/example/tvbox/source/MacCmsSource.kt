@@ -29,13 +29,13 @@ object MacCmsSource {
     // ---------------- type 1: JSON ----------------
 
     /** 首页原始 JSON（要同时拿 class 分类和 list 内容）。 */
-    fun homeRaw(site: TvBoxSite): String = Http.get(listUrl(site.api, page = 1))
+    fun homeRaw(site: TvBoxSite): String = Http.getRetry(listUrl(site.api, page = 1))
 
     /** 从原始 JSON 里取 list。 */
     fun parseItems(body: String): List<VodItem> = parseJsonList(body)
 
     fun homeJson(site: TvBoxSite): List<VodItem> {
-        val body = Http.get(listUrl(site.api, page = 1))
+        val body = Http.getRetry(listUrl(site.api, page = 1))
         return parseJsonList(body)
     }
 
@@ -45,12 +45,12 @@ object MacCmsSource {
         page: Int,
         filters: Map<String, String> = emptyMap(),
     ): List<VodItem> {
-        val body = Http.get(listUrl(site.api, page = page, typeId = typeId, filters = filters))
+        val body = Http.getRetry(listUrl(site.api, page = page, typeId = typeId, filters = filters))
         return parseJsonList(body)
     }
 
     fun detailJson(site: TvBoxSite, vodId: String): VodDetail {
-        val body = Http.get(detailUrl(site.api, vodId))
+        val body = Http.getRetry(detailUrl(site.api, vodId))
         val list = JSONObject(body).optJSONArray("list")
             ?: throw IllegalStateException("详情接口没有返回 list 字段")
         val item = list.optJSONObject(0) ?: throw IllegalStateException("详情接口 list 为空，vodId=" + vodId)
@@ -101,7 +101,7 @@ object MacCmsSource {
     // ---------------- type 0: XML ----------------
 
     fun homeXml(site: TvBoxSite): List<VodItem> {
-        val body = Http.get(listUrl(site.api, page = 1))
+        val body = Http.getRetry(listUrl(site.api, page = 1))
         return parseXmlList(body)
     }
 
@@ -111,12 +111,12 @@ object MacCmsSource {
         page: Int,
         filters: Map<String, String> = emptyMap(),
     ): List<VodItem> {
-        val body = Http.get(listUrl(site.api, page = page, typeId = typeId, filters = filters))
+        val body = Http.getRetry(listUrl(site.api, page = page, typeId = typeId, filters = filters))
         return parseXmlList(body)
     }
 
     fun detailXml(site: TvBoxSite, vodId: String): VodDetail {
-        val body = Http.get(detailUrl(site.api, vodId))
+        val body = Http.getRetry(detailUrl(site.api, vodId))
         return parseXmlDetail(body)
     }
 
@@ -211,7 +211,7 @@ object MacCmsSource {
 
     /** type 1 的搜索：多数 CMS 支持 ac=videolist&wd=关键词。 */
     fun searchJson(site: TvBoxSite, keyword: String): List<VodItem> {
-        val body = Http.get(buildUrl(site.api, "ac=videolist&wd=" + java.net.URLEncoder.encode(keyword, "UTF-8")))
+        val body = Http.getRetry(buildUrl(site.api, "ac=videolist&wd=" + java.net.URLEncoder.encode(keyword, "UTF-8")))
         return parseJsonList(body)
     }
 
