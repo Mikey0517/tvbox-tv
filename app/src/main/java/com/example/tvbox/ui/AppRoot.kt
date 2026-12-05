@@ -382,8 +382,20 @@ fun TvBoxApp() {
         searchStatus = LoadStatus.Loading
         searchResults = emptyList()
         scope.launch {
+            // 当前站点搜不出来（比如加固包超时）就自动用自建源再搜一次，
+            // 别让用户点个热搜词直接看到一条红色报错。
+            val fallback = current.sites.firstOrNull {
+                it.key == "mikey" || it.api.contains("/api/cms/")
+            }
             runCatching {
                 withContext(Dispatchers.IO) { SourceLoader.search(context, current, site, keyword) }
+            }.recoverCatching { first ->
+                if (fallback == null || fallback.key == site.key) throw first
+                val result = withContext(Dispatchers.IO) {
+                    SourceLoader.search(context, current, fallback, keyword)
+                }
+                toast("「" + site.name + "」搜索失败，已改用自建源")
+                result
             }.onSuccess {
                 searchResults = it
                 searchStatus = LoadStatus.Success
