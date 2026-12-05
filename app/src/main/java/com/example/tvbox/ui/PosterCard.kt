@@ -167,7 +167,8 @@ fun PosterCard(
                         modifier = Modifier.fillMaxWidth(),
                         // 叠在黑色渐变上，固定白色
                         color = TvBoxColors.OnMedia,
-                        maxLines = if (progressLabel != null) 1 else 2,
+                        // 标题只占一行，超出省略（和念心TV 一致）
+                    maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         lineHeight = 16.sp,
                     )

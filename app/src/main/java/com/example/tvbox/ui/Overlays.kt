@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -133,7 +134,9 @@ fun SpiderPickerOverlay(
                 .padding(vertical = 8.dp, horizontal = 8.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            items(items = sites, key = { it.key }) { site ->
+            // 注意：不要用 site.key 做 LazyColumn 的 key——配置里出现重复 key 时
+            // Compose 会直接抛 "Key was already used"，表现就是站点选择弹窗一片空白。
+            itemsIndexed(items = sites.distinctBy { it.key }) { index, site ->
                 val isCurrent = site.key == currentKey
                 PickerRow(
                     text = site.name,
