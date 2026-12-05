@@ -144,6 +144,9 @@ fun TvBoxApp() {
     var searchToken by remember { mutableIntStateOf(0) }
     // 片名 + 拼音首字母索引（后端 /api/cms/names）：搜索建议、MHLS→猫和老鼠 都靠它
     var nameIndex by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    // 加固 spider 的搜索在本机走不通（它们连 127.0.0.1:9996/9997/9998 这些本地代理，
+    // 一次要卡 15 秒多才 ECONNREFUSED）：失败过的站点 10 分钟内不再参与搜索
+    val spiderFailures = remember { mutableMapOf<String, Long>() }
 
     // 其它页面状态
     var siteItems by remember { mutableStateOf<List<VodItem>>(emptyList()) }
@@ -454,11 +457,15 @@ fun TvBoxApp() {
                     .take(4)
                     .forEach { add(it) }
             }.distinctBy { it.key }
+            fun spiderCooling(key: String): Boolean {
+                val at = spiderFailures[key] ?: return false
+                return System.currentTimeMillis() - at < 10 * 60 * 1000L
+            }
             val spiderRound = buildList {
-                if (site.type == 3) add(site)
+                if (site.type == 3 && !spiderCooling(site.key)) add(site)
                 current.sites
-                    .filter { it.searchable && it.type == 3 && it.key != site.key }
-                    .take(4)
+                    .filter { it.searchable && it.type == 3 && it.key != site.key && !spiderCooling(it.key) }
+                    .take(2)
                     .forEach { add(it) }
             }.distinctBy { it.key }
 
@@ -469,6 +476,7 @@ fun TvBoxApp() {
             suspend fun searchOne(target: TvBoxSite, timeoutMs: Long): Pair<String, List<VodItem>> {
                 var timedOut = false
                 var failed: Throwable? = null
+                val beganAt = System.currentTimeMillis()
                 val found = LinkedHashMap<String, VodItem>()
                 val variants = variantsOf(target)
                 try {
@@ -486,9 +494,13 @@ fun TvBoxApp() {
                 } catch (e: Exception) {
                     failed = e
                 }
+                if (target.type == 3 && (timedOut || failed != null)) {
+                    spiderFailures[target.key] = System.currentTimeMillis()
+                }
                 android.util.Log.i(
                     "TvBoxSearch",
                     target.name + " type=" + target.type + " 词=" + variants + " -> " + found.size + " 条" +
+                        " 耗时=" + (System.currentTimeMillis() - beganAt) + "ms" +
                         (if (timedOut) "（超时 " + timeoutMs + "ms）" else "") +
                         (failed?.let { "（异常 " + it + "）" } ?: ""),
                 )
@@ -518,8 +530,9 @@ fun TvBoxApp() {
 
             // 所有站点同时开跑，谁先回来就先显示；后回来的直接追加到后面。
             // 自建源给 12 秒（后端搜索会顺手抓一轮源站），其它站点 6 秒。
-            val targets = firstRound.map { it to (if (it.key == self?.key) 12_000L else 6_000L) } +
-                spiderRound.map { it to 6_000L }
+            // spider 子进程是单线程串行执行的（一次只跑一个），并发开多个只会互相排队
+            val targets = firstRound.map { it to (if (it.key == self?.key) 25_000L else 6_000L) } +
+                spiderRound.map { it to 8_000L }
             val arrivals = kotlinx.coroutines.channels.Channel<Pair<String, List<VodItem>>>(
                 kotlinx.coroutines.channels.Channel.UNLIMITED,
             )

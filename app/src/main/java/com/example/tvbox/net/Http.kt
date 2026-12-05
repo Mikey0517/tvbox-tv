@@ -117,11 +117,13 @@ object Http {
         headers: Map<String, String>? = null,
         userAgent: String? = null,
         attempts: Int = 3,
+        /** 单次请求上限（0 = 默认 45 秒）。搜索这种要卡时间的调用传它，别让阻塞调用拖过协程超时。 */
+        timeoutMs: Long = 0L,
     ): String {
         var last: Exception? = null
         for (i in 1..attempts) {
             try {
-                return get(url, headers, userAgent)
+                return get(url, headers, userAgent, timeoutMs)
             } catch (e: Exception) {
                 last = e
                 // 4xx/5xx 不重试；只有连不上/超时才重试

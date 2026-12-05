@@ -218,11 +218,14 @@ object MacCmsSource {
      */
     fun searchJson(site: TvBoxSite, keyword: String): List<VodItem> {
         val kw = java.net.URLEncoder.encode(keyword, "UTF-8")
-        val first = runCatching { parseJsonList(Http.getRetry(buildUrl(site.api, "ac=videolist&wd=" + kw))) }
-            .getOrDefault(emptyList())
+        // 单次 8 秒 + 最多 2 次：搜索有整体预算，别让一次阻塞调用把协程超时拖穿
+        val first = runCatching {
+            parseJsonList(Http.getRetry(buildUrl(site.api, "ac=videolist&wd=" + kw), attempts = 2, timeoutMs = 12_000))
+        }.getOrDefault(emptyList())
         if (first.isNotEmpty()) return first
-        return runCatching { parseJsonList(Http.getRetry(buildUrl(site.api, "ac=detail&wd=" + kw))) }
-            .getOrDefault(emptyList())
+        return runCatching {
+            parseJsonList(Http.getRetry(buildUrl(site.api, "ac=detail&wd=" + kw), attempts = 1, timeoutMs = 12_000))
+        }.getOrDefault(emptyList())
     }
 
     /** 把 vod_play_from / vod_play_url 拆成「线路 -> 集列表」。 */
