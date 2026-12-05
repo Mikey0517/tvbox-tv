@@ -149,17 +149,21 @@ fun SearchPage(
 
     Box(Modifier.fillMaxSize().background(PageBg)) {
         Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            // 上下留 20dp：念心TV 的标题/输入行就在 21dp 处，不留白会显得贴着屏幕顶
+            modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(30.dp),
         ) {
             // ---------------- 左：历史 ----------------
-            Column(Modifier.width(120.dp).fillMaxHeight()) {
-                Text("历史", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                // 让词条和中间键盘区顶部对齐（标题 28 + 这段 = 输入行 30 + 间距 6 + 功能键 33 + 间距 8）
-                Spacer(Modifier.height(48.dp))
+            Column(Modifier.width(110.dp).fillMaxHeight()) {
+                // 标题占输入行那一条（30dp）并垂直居中：念心TV 里「历史」和「关键字…」同一条
+                Box(Modifier.height(30.dp), contentAlignment = Alignment.CenterStart) {
+                    Text("历史", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                }
+                // 词条第一条对齐中间「功能键第一行」顶边（输入行 30 + 间距 8 = 58dp，念心TV 59.3dp）
+                Spacer(Modifier.height(8.dp))
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(history, key = { "h-" + it }) { word ->
                         // 历史也用 tag 样式，和热搜一致
@@ -172,7 +176,7 @@ fun SearchPage(
             }
 
             // ---------------- 中：输入 + 功能键 + 键盘 ----------------
-            Column(Modifier.weight(1f).fillMaxHeight()) {
+            Column(Modifier.width(240.dp).fillMaxHeight()) {
                 // 编辑态：真的输入框（会弹系统键盘）；返回键退出编辑态
                 if (editing) {
                     BackHandler(enabled = true) { editing = false }
@@ -249,7 +253,7 @@ fun SearchPage(
                 // 功能键（照念心TV）：二维码 / ← / → / ⌫ / 搜索 / 小房子
                 Row(
                     modifier = Modifier.padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.5.dp),
                 ) {
                     KeyTile(icon = Icons.Filled.QrCode2, requester = backRequester, onClick = onScan)
                     KeyTile(icon = Icons.Filled.ArrowBack) { caret = (caret - 1).coerceAtLeast(0) }
@@ -267,13 +271,13 @@ fun SearchPage(
                 // 只有键盘区域滚动：输入框和第一行功能键固定不动
                 Column(
                     Modifier
-                        .padding(top = 8.dp)
+                        .padding(top = 6.5.dp)
                         .verticalScroll(rememberScrollState()),
                 ) {
                     rows.forEach { row ->
                         Row(
-                            modifier = Modifier.padding(bottom = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(bottom = 6.5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.5.dp),
                         ) {
                             row.forEach { ch ->
                                 if (ch == "⌨") {
@@ -289,7 +293,7 @@ fun SearchPage(
             }
 
             // ---------------- 右：热搜 / 结果 ----------------
-            Column(Modifier.width(360.dp).fillMaxHeight()) {
+            Column(Modifier.width(398.dp).fillMaxHeight()) {
                 // 输入框有词时右栏变「建议」：从历史/热搜/已出结果里筛出包含关键词的
                 val keyword = query.trim()
                 val suggestions = if (keyword.isBlank()) {
@@ -306,16 +310,20 @@ fun SearchPage(
                         .distinct()
                         .take(12)
                 }
-                Text(
-                    text = when {
-                        results.isNotEmpty() -> "结果 " + results.size
-                        query.isNotBlank() -> "建议"
-                        else -> "热搜"
-                    },
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
-                )
+                // 和左栏一致：标题在输入行那条里垂直居中
+                Box(Modifier.height(30.dp), contentAlignment = Alignment.CenterStart) {
+                    Text(
+                        // 有建议才叫「建议」；否则还叫「热搜」（下面对不出词的时侯展示的就是热搜）
+                        text = when {
+                            results.isNotEmpty() -> "结果 " + results.size
+                            query.isNotBlank() && suggestions.isNotEmpty() -> "建议"
+                            else -> "热搜"
+                        },
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                    )
+                }
                 if (status is LoadStatus.Error) {
                     Text(
                         text = status.message,
@@ -324,10 +332,11 @@ fun SearchPage(
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
-                Spacer(Modifier.height(48.dp))
+                // 词条第一条对齐中间「功能键第一行」顶边（和左栏一致）
+                Spacer(Modifier.height(8.dp))
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     if (results.isEmpty() && query.isNotBlank() && suggestions.isNotEmpty()) {
                         // 建议列表（点一下直接搜这个词）
@@ -476,7 +485,8 @@ private fun Pill(text: String, compact: Boolean = false, onClick: () -> Unit) {
         onClick = onClick,
         radius = 12.dp,
         contentPadding = if (compact) {
-            PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+            // 念心TV 的词条基本没有内边距：文字更贴边、字号也更大（19sp 左右）
+            PaddingValues(horizontal = 8.dp, vertical = 4.dp)
         } else {
             PaddingValues(horizontal = 12.dp, vertical = 10.dp)
         },
@@ -485,7 +495,7 @@ private fun Pill(text: String, compact: Boolean = false, onClick: () -> Unit) {
     ) {
         Text(
             text = text,
-            fontSize = if (compact) 13.sp else 15.sp,
+            fontSize = if (compact) 15.sp else 16.sp,
             color = Color.White,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -502,7 +512,7 @@ private fun KeyTile(
     onClick: () -> Unit,
 ) {
     TvTile(
-        modifier = Modifier.size(33.dp),
+        modifier = Modifier.size(34.5.dp),
         onClick = onClick,
         requester = requester,
         radius = 8.dp,

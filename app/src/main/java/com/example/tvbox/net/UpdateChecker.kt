@@ -17,8 +17,8 @@ data class UpdateInfo(
  */
 object UpdateChecker {
 
-    /** 探测超时：局域网地址不可达时要 3 秒内失败，否则启动会白等半分钟。 */
-    const val PROBE_TIMEOUT_MS = 3_000L
+    /** 探测超时：只走公网，DNS+TLS 首次握手偶尔要 3 秒以上，给到 6 秒避免误报「检查更新失败」。 */
+    const val PROBE_TIMEOUT_MS = 6_000L
 
     /**
      * 拉取版本信息。连不上 / 返回不是 tvbox-server 的 JSON 都会抛异常，
