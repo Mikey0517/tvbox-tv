@@ -25,7 +25,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.border
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -58,6 +61,8 @@ fun PushLinkOverlay(
     val scrimSource = remember { MutableInteractionSource() }
     val innerSource = remember { MutableInteractionSource() }
     val cancelRequester = remember { FocusRequester() }
+    val textRequester = remember { FocusRequester() }
+    val confirmRequester = remember { FocusRequester() }
 
     val server = remember {
         PushServer(title = title) { url ->
@@ -71,7 +76,8 @@ fun PushLinkOverlay(
         onDispose { server.stop() }
     }
 
-    LaunchedEffect(Unit) { requestFocusWhenReady(cancelRequester) }
+    // 一进来先把焦点放在输入框：扫完码能直接确认，也能手动改
+    LaunchedEffect(Unit) { requestFocusWhenReady(textRequester) }
 
     Box(
         modifier = Modifier
@@ -105,27 +111,47 @@ fun PushLinkOverlay(
                     color = TvBoxColors.Accent,
                 )
                 Spacer(Modifier.height(10.dp))
-                // 这不是输入框：手机扫码填进来，电视上只用遥控器确认
-                Box(
+                // 这是个真输入框：手机扫码推过来的地址会自动填进来，也可以在这里直接改/手动输入
+                var fieldFocused by remember { mutableStateOf(false) }
+                androidx.compose.foundation.text.BasicTextField(
+                    value = pushed,
+                    onValueChange = { pushed = it },
+                    textStyle = androidx.compose.ui.text.TextStyle(
+                        fontSize = 15.sp,
+                        color = TvBoxColors.TextPrimary,
+                    ),
+                    maxLines = 2,
                     modifier = Modifier
-                        .width(420.dp)
+                        .width(440.dp)
+                        .focusRequester(textRequester)
+                        .onFocusChanged { fieldFocused = it.isFocused }
                         .background(TvBoxColors.SurfaceFocused, RoundedCornerShape(8.dp))
+                        .then(
+                            if (fieldFocused) {
+                                Modifier.border(2.dp, TvBoxColors.BorderFocused, RoundedCornerShape(8.dp))
+                            } else {
+                                Modifier.border(1.dp, TvBoxColors.Surface, RoundedCornerShape(8.dp))
+                            },
+                        )
                         .padding(horizontal = 12.dp, vertical = 10.dp),
-                ) {
-                    Text(
-                        text = pushed.ifBlank { "等待手机推送…（扫左边二维码）" },
-                        fontSize = 14.sp,
-                        color = if (pushed.isBlank()) TvBoxColors.TextMuted else TvBoxColors.TextPrimary,
-                        maxLines = 2,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    )
-                }
+                    decorationBox = { innerTextField ->
+                        if (pushed.isBlank()) {
+                            Text(
+                                text = "扫码推送，或聚焦这里手动输入…",
+                                fontSize = 14.sp,
+                                color = TvBoxColors.TextMuted,
+                                maxLines = 2,
+                            )
+                        }
+                        innerTextField()
+                    },
+                )
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     TvChip(
                         text = "确定",
                         selected = true,
-                        requester = cancelRequester,
+                        requester = confirmRequester,
                         small = true,
                         onClick = { if (pushed.isNotBlank()) onConfirm(pushed.trim()) },
                     )

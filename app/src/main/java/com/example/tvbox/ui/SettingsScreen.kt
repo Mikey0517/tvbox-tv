@@ -229,12 +229,15 @@ private fun ActionTileRow(
                     color = TvBoxColors.TextPrimary,
                     modifier = Modifier.width(84.dp),
                 )
+                // 值靠右，和其它磁贴（版本/缓存/DoH）一致
+                Box(Modifier.weight(1f))
                 Text(
                     text = value.ifBlank { "未设置 · 点一下扫码推送" },
                     fontSize = 14.sp,
                     color = if (value.isBlank()) TvBoxColors.TextMuted else TvBoxColors.TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 10.dp),
                 )
             }
         }
