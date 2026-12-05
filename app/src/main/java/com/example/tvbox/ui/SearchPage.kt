@@ -95,12 +95,12 @@ fun SearchPage(
 
     Box(Modifier.fillMaxSize().background(PageBg)) {
         Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // ---------------- 左：历史 ----------------
-            Column(Modifier.width(250.dp).fillMaxHeight()) {
-                Text("历史", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            Column(Modifier.width(180.dp).fillMaxHeight()) {
+                Text("历史", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                 LazyColumn(
                     modifier = Modifier.padding(top = 16.dp).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -173,10 +173,10 @@ fun SearchPage(
             }
 
             // ---------------- 右：热搜 / 结果 ----------------
-            Column(Modifier.width(300.dp).fillMaxHeight()) {
+            Column(Modifier.width(210.dp).fillMaxHeight()) {
                 Text(
                     text = if (results.isEmpty()) "热搜" else "结果 " + results.size,
-                    fontSize = 26.sp,
+                    fontSize = 24.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Color.White,
                 )
@@ -218,11 +218,11 @@ private fun Pill(text: String, onClick: () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         onClick = onClick,
         radius = 12.dp,
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
         contentAlignment = Alignment.CenterStart,
         background = TileBg,
     ) {
-        Text(text = text, fontSize = 18.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text = text, fontSize = 16.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
