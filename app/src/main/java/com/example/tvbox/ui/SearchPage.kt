@@ -291,12 +291,18 @@ fun SearchPage(
             // ---------------- 右：热搜 / 结果 ----------------
             Column(Modifier.width(360.dp).fillMaxHeight()) {
                 // 输入框有词时右栏变「建议」：从历史/热搜/已出结果里筛出包含关键词的
-                val suggestions = if (query.isBlank()) {
+                val keyword = query.trim()
+                val suggestions = if (keyword.isBlank()) {
                     emptyList()
                 } else {
                     (history + hotWords + results.map { it.name })
                         .map { it.trim() }
-                        .filter { it.isNotEmpty() && it != query.trim() && it.contains(query.trim(), ignoreCase = true) }
+                        .filter { it.isNotEmpty() && it != keyword }
+                        .filter { name ->
+                            // 名称包含，或者拼音首字母包含（输入 xcw 能搜到「熊出没」）
+                            name.contains(keyword, ignoreCase = true) ||
+                                pinyinInitials(name).contains(keyword, ignoreCase = true)
+                        }
                         .distinct()
                         .take(12)
                 }
@@ -444,6 +450,21 @@ private fun SearchResultsPage(
             }
         }
     }
+}
+
+/**
+ * 取中文标题的拼音首字母（例如「熊出没」→ xcm），用于按字母搜索建议。
+ * Android 24+ 有 ICU 的 Han-Latin 转换器；低版本或转换失败就返回空串（只按名称匹配）。
+ */
+private fun pinyinInitials(text: String): String {
+    if (text.isBlank() || android.os.Build.VERSION.SDK_INT < 24) return ""
+    return runCatching {
+        val tr = android.icu.text.Transliterator.getInstance("Han-Latin")
+        tr.transliterate(text)
+            .split(' ', '-', '\'', '.')
+            .mapNotNull { word -> word.firstOrNull { it.isLetter() } }
+            .joinToString("")
+    }.getOrDefault("")
 }
 
 /** 历史/热搜/结果用的胶囊。 */
