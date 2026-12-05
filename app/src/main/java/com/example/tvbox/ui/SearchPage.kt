@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Backspace
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Search
 
@@ -54,20 +55,29 @@ private val PageBg = Color(0xFF646464)
 private val TileBg = Color(0xFF505050)
 
 // A–Z 与 0–9 的排布照截图：S-W 是 5 个，后面的数字接在 XYZ 那一行
-private val KEY_ROWS = listOf(
-    listOf("A", "B", "C", "D", "E", "F"),
-    listOf("G", "H", "I", "J", "K", "L"),
-    listOf("M", "N", "O", "P", "Q", "R"),
-    listOf("S", "T", "U", "V", "W"),
-    listOf("X", "Y", "Z", "0", "1", "2"),
-    listOf("3", "4", "5", "6", "7", "8"),
-    listOf("9"),
-)
+/** 念心TV 的键盘：A…Z、0…9 连续排，每行 6 个；第一行只有 5 个（A–E）。 */
+private val KEY_CHARS = (('A'..'Z') + ('0'..'9')).map { it.toString() }
 
-private val DIGIT_ROWS = listOf(
-    listOf("1", "2", "3", "4", "5", "6"),
-    listOf("7", "8", "9", "0"),
-)
+/** imeKey=true 时第一行最前面插入「⌨」键（点 ▦ 切换出来），字母从第 2 格开始。 */
+private fun keyRows(imeKey: Boolean): List<List<String>> {
+    val rows = ArrayList<List<String>>()
+    if (imeKey) {
+        rows.add(listOf("⌨") + KEY_CHARS.take(5))
+        var i = 5
+        while (i < KEY_CHARS.size) {
+            rows.add(KEY_CHARS.subList(i, minOf(i + 6, KEY_CHARS.size)))
+            i += 6
+        }
+    } else {
+        rows.add(KEY_CHARS.take(5))
+        var i = 5
+        while (i < KEY_CHARS.size) {
+            rows.add(KEY_CHARS.subList(i, minOf(i + 6, KEY_CHARS.size)))
+            i += 6
+        }
+    }
+    return rows
+}
 
 @Composable
 fun SearchPage(
@@ -84,6 +94,8 @@ fun SearchPage(
     onScan: () -> Unit = {},
 ) {
     BackHandler { onDismiss() }
+    // ▦ 是「切换键盘」：念心TV 点了之后第一行前面会多出一个 ⌨ 键
+    var imeKey by remember { mutableStateOf(false) }
     var digits by remember { mutableStateOf(false) }
 
     var caret by remember { mutableIntStateOf(query.length) }
@@ -168,7 +180,7 @@ fun SearchPage(
                     modifier = Modifier.padding(top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    KeyTile(icon = Icons.Filled.GridView) { digits = !digits }
+                    KeyTile(icon = Icons.Filled.GridView) { imeKey = !imeKey }
                     KeyTile(icon = Icons.Filled.ArrowBack) { caret = (caret - 1).coerceAtLeast(0) }
                     KeyTile(icon = Icons.Filled.ArrowForward) { caret = (caret + 1).coerceAtMost(query.length) }
                     KeyTile(icon = Icons.Filled.Backspace) { erase() }
@@ -179,7 +191,7 @@ fun SearchPage(
                 }
 
                 // 6 列键盘
-                val rows = if (digits) DIGIT_ROWS else KEY_ROWS
+                val rows = keyRows(imeKey)
                 Column(Modifier.padding(top = 8.dp)) {
                     rows.forEach { row ->
                         Row(
@@ -187,7 +199,12 @@ fun SearchPage(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             row.forEach { ch ->
-                                KeyTile(text = ch) { insert(ch) }
+                                if (ch == "⌨") {
+                                    // ⌨：切换字母/数字键盘
+                                    KeyTile(icon = Icons.Filled.Keyboard) { digits = !digits }
+                                } else {
+                                    KeyTile(text = ch) { insert(ch) }
+                                }
                             }
                         }
                     }
