@@ -59,8 +59,14 @@ private val TileBg = Color(0xFF505050)
 private val KEY_CHARS = (('A'..'Z') + ('0'..'9')).map { it.toString() }
 
 /** 字母区第一格固定是「⌨」键盘切换键（念心TV 就是这样），后面 A B C D E。 */
-private fun keyRows(): List<List<String>> {
+private fun keyRows(digits: Boolean): List<List<String>> {
     val rows = ArrayList<List<String>>()
+    if (digits) {
+        // 数字键盘：第一格仍是 ⌨（切回字母）
+        rows.add(listOf("⌨") + listOf("1", "2", "3", "4", "5"))
+        rows.add(listOf("6", "7", "8", "9", "0"))
+        return rows
+    }
     // 念心TV：字母区第一格是「⌨」键盘切换键，后面才是 A B C D E
     rows.add(listOf("⌨") + KEY_CHARS.take(5))
     var i = 5
@@ -183,7 +189,7 @@ fun SearchPage(
                 }
 
                 // 6 列键盘
-                val rows = keyRows()
+                val rows = keyRows(digits)
                 Column(Modifier.padding(top = 8.dp)) {
                     rows.forEach { row ->
                         Row(
