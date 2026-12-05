@@ -21,8 +21,24 @@ object Http {
     private const val USER_AGENT =
         "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
 
+    /**
+     * 只用 IPv4 解析。
+     *
+     * 家里宽带是动态 IPv6 前缀（RA 有效期 ~24 分钟就变），DDNS 写进 AAAA 的地址很快失效，
+     * 客户端拿到过期 AAAA 会白等连接超时（真机上就是「浏览器能开、App 报无法解析」）。
+     * 解析时优先取 A 记录；实在只有 AAAA 才退回系统结果。
+     */
+    private val ipv4FirstDns = object : okhttp3.Dns {
+        override fun lookup(hostname: String): List<java.net.InetAddress> {
+            val all = okhttp3.Dns.SYSTEM.lookup(hostname)
+            val v4 = all.filterIsInstance<java.net.Inet4Address>()
+            return if (v4.isNotEmpty()) v4 else all
+        }
+    }
+
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .dns(ipv4FirstDns)
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .callTimeout(45, TimeUnit.SECONDS)
