@@ -44,10 +44,14 @@ import com.google.zxing.qrcode.QRCodeWriter
 @Composable
 fun PushLinkOverlay(
     title: String,
-    onReceive: (String) -> Unit,
+    initial: String,
+    onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     BackHandler { onDismiss() }
+
+    // 手机推过来的地址先落在这里，电视上点「确定」才真正生效
+    var pushed by remember { mutableStateOf(initial) }
 
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var address by remember { mutableStateOf("") }
@@ -57,8 +61,7 @@ fun PushLinkOverlay(
 
     val server = remember {
         PushServer(title = title) { url ->
-            address = url
-            onReceive(url)
+            pushed = url.trim()
         }
     }
 
@@ -102,19 +105,38 @@ fun PushLinkOverlay(
                     color = TvBoxColors.Accent,
                 )
                 Spacer(Modifier.height(10.dp))
-                Text(
-                    text = "打开后粘贴「" + title + "」的地址，点「推送到电视」即可",
-                    fontSize = 13.sp,
-                    color = TvBoxColors.TextMuted,
-                )
-                Spacer(Modifier.height(14.dp))
-                TvChip(
-                    text = "关闭",
-                    selected = false,
-                    requester = cancelRequester,
-                    small = true,
-                    onClick = onDismiss,
-                )
+                // 这不是输入框：手机扫码填进来，电视上只用遥控器确认
+                Box(
+                    modifier = Modifier
+                        .width(420.dp)
+                        .background(TvBoxColors.SurfaceFocused, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Text(
+                        text = pushed.ifBlank { "等待手机推送…（扫左边二维码）" },
+                        fontSize = 14.sp,
+                        color = if (pushed.isBlank()) TvBoxColors.TextMuted else TvBoxColors.TextPrimary,
+                        maxLines = 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    TvChip(
+                        text = "确定",
+                        selected = true,
+                        requester = cancelRequester,
+                        small = true,
+                        onClick = { if (pushed.isNotBlank()) onConfirm(pushed.trim()) },
+                    )
+                    TvChip(
+                        text = "关闭",
+                        selected = false,
+                        requester = remember { FocusRequester() },
+                        small = true,
+                        onClick = onDismiss,
+                    )
+                }
             }
         }
     }

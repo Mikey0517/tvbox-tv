@@ -97,9 +97,6 @@ fun SettingsScreen(
     BackHandler { onBack() }
 
     val context = LocalContext.current
-    var urlText by remember(configUrl) { mutableStateOf(configUrl) }
-    var livesText by remember(livesValue) { mutableStateOf(livesValue) }
-    var wallpaperText by remember(wallpaperValue) { mutableStateOf(wallpaperValue) }
     var historyTarget by remember { mutableStateOf<String?>(null) }
 
     val cacheSize by produceState(initialValue = "…") {
@@ -120,56 +117,29 @@ fun SettingsScreen(
                 ActionTileRow(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     label = "点播",
-                    onApply = { onPushLink("config") },
+                    value = configUrl,
+                    onClick = { onPushLink("config") },
                     onAction = { historyTarget = "config" },
                     actionIcon = Icons.Filled.History,
-                ) {
-                    UrlField(
-                        value = urlText,
-                        onValueChange = { urlText = it },
-                        placeholder = "配置 JSON 地址",
-                        // 只有真的改了才提交：否则点一下别的磁贴（焦点丢失）就会触发整站重载
-                        onCommit = {
-                            if (urlText.isNotBlank() && urlText.trim() != configUrl.trim()) {
-                                onSaveConfigUrl(urlText)
-                            }
-                        },
-                    )
-                }
+                )
 
                 ActionTileRow(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     label = "直播",
-                    onApply = { onPushLink("lives") },
+                    value = livesValue,
+                    onClick = { onPushLink("lives") },
                     onAction = { historyTarget = "live" },
                     actionIcon = Icons.Filled.History,
-                ) {
-                    UrlField(
-                        value = livesText,
-                        onValueChange = { livesText = it },
-                        placeholder = "直播源 m3u / txt 地址",
-                        onCommit = {
-                            if (livesText.trim() != livesValue.trim()) onSaveLives(livesText)
-                        },
-                    )
-                }
+                )
 
                 ActionTileRow(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     label = "壁纸",
-                    onApply = { onPushLink("wallpaper") },
+                    value = wallpaperValue,
+                    onClick = { onPushLink("wallpaper") },
                     onAction = { onNotImplemented("壁纸应用") },
                     actionIcon = Icons.Filled.Refresh,
-                ) {
-                    UrlField(
-                        value = wallpaperText,
-                        onValueChange = { wallpaperText = it },
-                        placeholder = "壁纸图片地址",
-                        onCommit = {
-                            if (wallpaperText.trim() != wallpaperValue.trim()) onSaveWallpaper(wallpaperText)
-                        },
-                    )
-                }
+                )
 
                 SettingRow(Modifier.fillMaxWidth().weight(1f),
                     left = { SettingTile("备份", value = "手动") { onNotImplemented("备份") } },
@@ -206,7 +176,6 @@ fun SettingsScreen(
                     items = configHistory,
                     onPick = { picked ->
                         historyTarget = null
-                        urlText = picked
                         onPickConfigHistory(picked)
                     },
                     onDismiss = { historyTarget = null },
@@ -225,15 +194,20 @@ fun SettingsScreen(
     }
 }
 
-/** 一行三格：内容框 + 小房子 + 历史（三个独立的框）。 */
+/**
+ * 一行两格：内容框（整块可点，点了弹扫码推送）+ 历史（独立小框）。
+ *
+ * 这里刻意不放可编辑输入框：电视遥控器上聚焦就弹输入法非常难用，
+ * 地址统一走「扫码 → 手机填 → 电视上点确定」。
+ */
 @Composable
 private fun ActionTileRow(
     modifier: Modifier = Modifier,
     label: String,
-    onApply: () -> Unit,
+    value: String,
+    onClick: () -> Unit,
     onAction: () -> Unit,
     actionIcon: androidx.compose.ui.graphics.vector.ImageVector,
-    content: @Composable () -> Unit,
 ) {
     Row(
         modifier = modifier,
@@ -241,6 +215,7 @@ private fun ActionTileRow(
     ) {
         TvTile(
             modifier = Modifier.weight(1f).fillMaxHeight(),
+            onClick = onClick,
             contentPadding = PaddingValues(start = 18.dp, end = 12.dp),
         ) {
             Row(
@@ -254,10 +229,15 @@ private fun ActionTileRow(
                     color = TvBoxColors.TextPrimary,
                     modifier = Modifier.width(84.dp),
                 )
-                Box(modifier = Modifier.weight(1f)) { content() }
+                Text(
+                    text = value.ifBlank { "未设置 · 点一下扫码推送" },
+                    fontSize = 14.sp,
+                    color = if (value.isBlank()) TvBoxColors.TextMuted else TvBoxColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
-        IconTile(icon = Icons.Filled.Home, onClick = onApply)
         IconTile(icon = actionIcon, onClick = onAction)
     }
 }

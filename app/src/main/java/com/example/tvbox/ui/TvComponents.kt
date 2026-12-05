@@ -109,6 +109,9 @@ fun TvChip(
                 // 之前这里对「没图标的 chip」硬编码 6dp，导致首页分类条看起来是方的。
                 shape = RoundedCornerShape(radius),
             )
+            .then(
+                if (focused) Modifier.border(2.dp, TvBoxColors.BorderFocused, RoundedCornerShape(radius)) else Modifier,
+            )
             .padding(
                 horizontal = if (small) 14.dp else 22.dp,
                 vertical = if (small) 8.dp else 12.dp,

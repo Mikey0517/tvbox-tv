@@ -256,15 +256,6 @@ fun PlayerScreen(
         runCatching { player.repeatMode = if (repeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }
     }
 
-    // OSD 每次按键重新计时，4 秒后自动收起（暂停时不收）
-    LaunchedEffect(osdTick, paused) {
-        if (osdVisible && !paused) {
-            delay(4000)
-            osdVisible = false
-            scrubMs = null // OSD 收起时把拖拽态清掉，避免中央时间一直挂着
-        }
-    }
-
     // 进度：OSD 展示期间每 500ms 刷新
     LaunchedEffect(player, osdVisible) {
         while (true) {
@@ -294,6 +285,17 @@ fun PlayerScreen(
     val rootInteraction = remember { MutableInteractionSource() }
     val rootFocused by rootInteraction.collectIsFocusedAsState()
     LaunchedEffect(Unit) { requestFocusWhenReady(rootRequester) }
+
+    // OSD 自动收起：只有焦点还在播放器根节点时才收（暂停时不收）。
+    // 焦点已经进了菜单/进度条就不收，否则 4 秒后 OSD 消失、焦点跟着丢，遥控器按不动。
+    LaunchedEffect(osdTick, paused, rootFocused) {
+        if (osdVisible && !paused && rootFocused) {
+            delay(4000)
+            osdVisible = false
+            scrubMs = null
+            requestFocusWhenReady(rootRequester)
+        }
+    }
 
     fun commitScrub() {
         val target = scrubMs
@@ -748,6 +750,14 @@ private fun PlayerActionChip(
                     else -> Color(0xCC3A3E45)
                 },
                 shape,
+            )
+            // 聚焦白框：和设置页/分类 chip 一致，电视上一眼能看出焦点在哪
+            .then(
+                if (focused) {
+                    Modifier.border(2.dp, Color.White, shape)
+                } else {
+                    Modifier
+                },
             )
             .padding(horizontal = 10.dp, vertical = 7.dp),
     ) {
