@@ -102,7 +102,8 @@ fun SearchPage(
     hotWords: List<String>,
     history: List<String>,
     onQueryChange: (String) -> Unit,
-    onSubmit: () -> Unit,
+    /** 参数就是「这次要搜的词」：点热搜/建议时 query 还没重组，拿 state 会拿到旧值 */
+    onSubmit: (String) -> Unit,
     onPick: (VodItem) -> Unit,
     onDismiss: () -> Unit,
     /** 功能键里那个二维码：点了弹扫码推送，和设置页点播一致 */
@@ -260,7 +261,7 @@ fun SearchPage(
                     KeyTile(icon = Icons.Filled.ArrowForward) { caret = (caret + 1).coerceAtMost(query.length) }
                     KeyTile(icon = Icons.Filled.Backspace) { erase() }
                     KeyTile(icon = Icons.Filled.Search, requester = submitRequester) {
-                        if (query.isNotBlank()) onSubmit()
+                        if (query.isNotBlank()) onSubmit(query)
                     }
                     // 最后一个是小房子：退出搜索
                     KeyTile(icon = Icons.Filled.Home, onClick = onDismiss)
@@ -344,7 +345,7 @@ fun SearchPage(
                             Pill(text = word, compact = true) {
                                 onQueryChange(word)
                                 caret = word.length
-                                onSubmit()
+                                onSubmit(word)
                             }
                         }
                     } else if (results.isEmpty() && hotWords.isEmpty()) {
@@ -363,7 +364,7 @@ fun SearchPage(
                             Pill(text = word, compact = true) {
                                 onQueryChange(word)
                                 caret = word.length
-                                onSubmit()
+                                onSubmit(word)
                             }
                         }
                     } else {

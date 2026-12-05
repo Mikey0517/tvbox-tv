@@ -210,9 +210,17 @@ object MacCmsSource {
     }
 
     /** type 1 的搜索：多数 CMS 支持 ac=videolist&wd=关键词。 */
+    /**
+     * 搜索。主流 CMS 两种写法都认，但个别站只认其中一种：
+     * 先 ac=videolist&wd=（老接口），空了再试 TVBox 规范的 ac=detail&wd=。
+     */
     fun searchJson(site: TvBoxSite, keyword: String): List<VodItem> {
-        val body = Http.getRetry(buildUrl(site.api, "ac=videolist&wd=" + java.net.URLEncoder.encode(keyword, "UTF-8")))
-        return parseJsonList(body)
+        val kw = java.net.URLEncoder.encode(keyword, "UTF-8")
+        val first = runCatching { parseJsonList(Http.getRetry(buildUrl(site.api, "ac=videolist&wd=" + kw))) }
+            .getOrDefault(emptyList())
+        if (first.isNotEmpty()) return first
+        return runCatching { parseJsonList(Http.getRetry(buildUrl(site.api, "ac=detail&wd=" + kw))) }
+            .getOrDefault(emptyList())
     }
 
     /** 把 vod_play_from / vod_play_url 拆成「线路 -> 集列表」。 */

@@ -408,40 +408,75 @@ fun TvBoxApp() {
         searchStatus = LoadStatus.Loading
         searchResults = emptyList()
         scope.launch {
-            // 多站点并发搜索：自建源 + 当前站点 + 若干可搜索站点，各给 8 秒超时，
-            // 谁先回就先显示，最后合并；单个站点失败不影响其它站点。
+            // 先查「一定靠谱」的那批：自建源 + 当前站点（CMS 类）+ 其它 CMS 站点，6 秒超时。
+            // spider 站点（type=3）单独放到第二轮：加固包经常 8 秒都不回，混在第一轮里
+            // 会把整个搜索拖到 8 秒还什么都搜不到。
             val self = current.sites.firstOrNull { it.key == "mikey" || it.api.contains("/api/cms/") }
-            val targets = buildList {
-                add(site)
-                self?.let { if (it.key != site.key) add(it) }
+            val firstRound = buildList {
+                self?.let { add(it) }
+                if (site.type != 3 && site.key != self?.key) add(site)
                 current.sites
-                    .filter { it.searchable && it.key != site.key && it.key != self?.key }
+                    .filter { it.searchable && it.type != 3 && it.key != site.key && it.key != self?.key }
                     .take(4)
                     .forEach { add(it) }
             }.distinctBy { it.key }
+            val spiderRound = buildList {
+                if (site.type == 3) add(site)
+                current.sites
+                    .filter { it.searchable && it.type == 3 && it.key != site.key }
+                    .take(2)
+                    .forEach { add(it) }
+            }.distinctBy { it.key }
 
-            val perSite = targets.map { target ->
-                async {
-                    val items = withTimeoutOrNull(8_000) {
+            suspend fun searchOne(target: TvBoxSite, timeoutMs: Long): Pair<String, List<VodItem>> {
+                var timedOut = false
+                var failed: Throwable? = null
+                val items: List<VodItem> = try {
+                    withTimeoutOrNull(timeoutMs) {
                         withContext(Dispatchers.IO) {
-                            runCatching {
-                                SourceLoader.search(context, current, target, keyword)
-                            }.getOrDefault(emptyList())
+                            SourceLoader.search(context, current, target, keyword)
                         }
-                    } ?: emptyList()
-                    target.name to items
+                    } ?: emptyList<VodItem>().also { timedOut = true }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    failed = e
+                    emptyList()
                 }
+                android.util.Log.i(
+                    "TvBoxSearch",
+                    target.name + " type=" + target.type + " -> " + items.size + " 条" +
+                        (if (timedOut) "（超时 " + timeoutMs + "ms）" else "") +
+                        (failed?.let { "（异常 " + it + "）" } ?: ""),
+                )
+                return target.name to items
+            }
+
+            // 自建源要留足时间（后端搜索会顺手抓一轮源站，正常 2-4 秒；手机侧公网抖的时候更久）
+            var perSite = firstRound.map { target ->
+                async { searchOne(target, if (target.key == self?.key) 12_000 else 6_000) }
             }.awaitAll()
+            if (perSite.all { it.second.isEmpty() } && spiderRound.isNotEmpty()) {
+                // 第一轮颗粒无收，才去试 spider 站点
+                perSite = perSite + spiderRound.map { target -> async { searchOne(target, 6_000) } }.awaitAll()
+            }
 
             val merged = ArrayList<VodItem>()
             val labels = HashMap<String, String>()
             perSite.forEach { (name, items) ->
-                items.forEach { item ->
+                // 单个站点最多贡献 25 条，免得一个站把整页刷满
+                items.take(25).forEach { item ->
                     // 同一个片子在多个站点都有就各留一条（结果页可按站点筛）
                     merged.add(item)
                     labels[name + "|" + item.id] = name
                 }
             }
+            // 有的站不按 wd 过滤、直接把最新一页甩回来：名字里带关键词的排前面，剩下的沉到后面
+            val top = merged.filter { it.name.contains(keyword, ignoreCase = true) }
+            val rest = merged.filterNot { it.name.contains(keyword, ignoreCase = true) }
+            val ordered = top + rest
+            merged.clear()
+            merged.addAll(ordered)
             searchSites = labels
             if (merged.isEmpty()) {
                 searchResults = emptyList()
@@ -939,8 +974,8 @@ fun TvBoxApp() {
                 hotWords = hotWords,
                 history = searchHistory,
                 onQueryChange = { searchQuery = it },
-                onSubmit = {
-                    val word = searchQuery.trim()
+                onSubmit = { typed ->
+                    val word = typed.trim().ifBlank { searchQuery.trim() }
                     if (word.isNotBlank()) {
                         searchHistory = (listOf(word) + searchHistory.filter { it != word }).take(20)
                         scope.launch { runCatching { settings.saveSearchHistory(searchHistory) } }
