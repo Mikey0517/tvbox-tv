@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.height
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import com.example.tvbox.data.VodItem
+import com.example.tvbox.ui.theme.TvBoxColors
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
@@ -120,6 +123,9 @@ fun SearchPage(
     var digits by remember { mutableStateOf(false) }
 
     var caret by remember { mutableIntStateOf(query.length) }
+    // false=显示态（聚焦不弹键盘）；true=编辑态（弹系统键盘）
+    var editing by remember { mutableStateOf(false) }
+    val editRequester = remember { FocusRequester() }
     val submitRequester = remember { FocusRequester() }
     val backRequester = remember { FocusRequester() }
     val inputRequester = remember { FocusRequester() }
@@ -163,16 +169,49 @@ fun SearchPage(
 
             // ---------------- 中：输入 + 功能键 + 键盘 ----------------
             Column(Modifier.weight(1f).fillMaxHeight()) {
-                // 输入显示行：✓ 图标 + 关键字
-                Row(
+                // 编辑态：真的输入框（会弹系统键盘）；返回键退出编辑态
+                if (editing) {
+                    BackHandler(enabled = true) { editing = false }
+                    LaunchedEffect(Unit) { requestFocusWhenReady(editRequester) }
+                    androidx.compose.foundation.text.BasicTextField(
+                        value = query,
+                        onValueChange = {
+                            onQueryChange(it)
+                            caret = it.length
+                        },
+                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 22.sp, color = Color.White),
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(30.dp)
+                            .focusRequester(editRequester)
+                            .background(TvBoxColors.SurfaceFocused, androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
+                            .padding(horizontal = 8.dp),
+                        decorationBox = { inner ->
+                            if (query.isBlank()) {
+                                Text("关键字…", fontSize = 22.sp, color = Color(0xFFCFCFCF))
+                            }
+                            inner()
+                        },
+                    )
+                } else Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(30.dp)
                         .focusRequester(inputRequester)
                         .focusable()
                         .onPreviewKeyEvent { event ->
-                            // 输入框本身不吃按键：方向键照常往下走，OK 也交给默认行为
-                            false
+                            // 方向键照常往下走；按 OK 进入编辑态 → 弹系统键盘
+                            if (event.type == androidx.compose.ui.input.key.KeyEventType.KeyDown &&
+                                (event.key == androidx.compose.ui.input.key.Key.DirectionCenter ||
+                                    event.key == androidx.compose.ui.input.key.Key.Enter ||
+                                    event.key == androidx.compose.ui.input.key.Key.NumPadEnter)
+                            ) {
+                                editing = true
+                                true
+                            } else {
+                                false
+                            }
                         },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
