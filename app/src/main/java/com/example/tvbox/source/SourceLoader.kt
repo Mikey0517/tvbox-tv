@@ -106,14 +106,33 @@ object SourceLoader {
 
     private fun parseCategories(raw: String): List<VodCategory> {
         if (raw.isBlank()) return emptyList()
-        val array = runCatching { org.json.JSONObject(raw).optJSONArray("class") }.getOrNull() ?: return emptyList()
-        val result = ArrayList<VodCategory>(array.length())
-        for (i in 0 until array.length()) {
-            val obj = array.optJSONObject(i) ?: continue
-            val id = obj.optString("type_id")
-            val name = obj.optString("type_name")
-            if (id.isNotBlank() && name.isNotBlank()) result.add(VodCategory(id, name))
+        val obj = runCatching { org.json.JSONObject(raw) }.getOrNull() ?: return emptyList()
+        // 不同加固包字段名不一样：type_id / id / typeId，type_name / name
+        val array = obj.optJSONArray("class")
+        val result = ArrayList<VodCategory>()
+        if (array != null) {
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val id = item.optString("type_id").ifBlank {
+                    item.optString("id").ifBlank { item.optString("typeId") }
+                }
+                val name = item.optString("type_name").ifBlank {
+                    item.optString("name").ifBlank { id }
+                }
+                if (id.isNotBlank()) result.add(VodCategory(id, name))
+            }
         }
+        if (result.isEmpty()) {
+            // 有的 spider 只给 filters 不给 class：那就把 filters 的 key 当分类，至少能点进去
+            val filters = obj.optJSONObject("filters")
+            filters?.keys()?.forEach { key ->
+                val name = runCatching {
+                    filters.getJSONArray(key).optJSONObject(0)?.optString("name").orEmpty()
+                }.getOrDefault("")
+                result.add(VodCategory(key, name.ifBlank { "分类 " + key }))
+            }
+        }
+        android.util.Log.d("TvBoxHome", "categories=" + result.size + " " + result.take(4).map { it.name })
         return result
     }
 

@@ -23,7 +23,6 @@ data class ServerHit(
 object ServerEndpoint {
 
     const val WAN_BASE = "https://tvbox.mikeyxu.top:8443"
-    const val LAN_BASE = "http://192.168.1.100:8002"
 
     /** 公网配置文件地址：源和更新统一走它（家里/外面同一套地址） */
     const val PUBLIC_CONFIG = WAN_BASE + "/api/config"
@@ -35,11 +34,10 @@ object ServerEndpoint {
     fun candidates(manual: String = ""): List<String> {
         val list = ArrayList<String>(4)
         val manualBase = manual.trim().trimEnd('/')
-        // 顺序：手填 > 公网 > 上次可用 > 局域网兜底
+        // 只用公网地址（不再有任何局域网候选）：手填 > 公网 > 上次可用
         if (manualBase.isNotBlank()) list += manualBase
         if (WAN_BASE !in list) list += WAN_BASE
         lastGood?.let { if (it !in list) list += it }
-        if (LAN_BASE !in list) list += LAN_BASE
         return list
     }
 
@@ -56,7 +54,7 @@ object ServerEndpoint {
     /** 给界面显示的短标签。 */
     fun label(base: String): String = when {
         base.isBlank() -> "未连接"
-        base == LAN_BASE -> "局域网"
+        base.contains("192.168.") || base.contains("127.0.0.1") -> "局域网（已弃用）"
         base == WAN_BASE -> "公网"
         else -> "自定义"
     }
