@@ -156,8 +156,8 @@ fun DetailScreen(
     }
 
     val config = LocalConfiguration.current
-    // 16:9 预览框，高度取屏幕 2/5 再收 1/5（0.4 * 0.8 = 0.32）
-    val previewHeight = config.screenHeightDp.dp * 0.32f
+    // 16:9 预览框：念心TV 详情页实测占屏幕高度的 0.50（197/392.7dp），照抄
+    val previewHeight = config.screenHeightDp.dp * 0.50f
     val previewWidth = previewHeight * 16f / 9f
 
     val synopsis = plainText(detail?.content.orEmpty())
@@ -276,9 +276,9 @@ fun DetailScreen(
                     )
                 }
 
-                // 2. 线路
+                // 2. 线路：贴着预览框下面（念心TV 预览底到线路 chip 只隔 14dp 左右）
                 if (flags.isNotEmpty()) {
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(6.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -293,7 +293,7 @@ fun DetailScreen(
                             onClick = onToggleFavorite,
                         )
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(6.dp))
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(vertical = 2.dp),
