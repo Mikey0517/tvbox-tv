@@ -41,7 +41,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Backspace
-import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Search
@@ -58,23 +58,15 @@ private val TileBg = Color(0xFF505050)
 /** 念心TV 的键盘：A…Z、0…9 连续排，每行 6 个；第一行只有 5 个（A–E）。 */
 private val KEY_CHARS = (('A'..'Z') + ('0'..'9')).map { it.toString() }
 
-/** imeKey=true 时第一行最前面插入「⌨」键（点 ▦ 切换出来），字母从第 2 格开始。 */
-private fun keyRows(imeKey: Boolean): List<List<String>> {
+/** 字母区第一格固定是「⌨」键盘切换键（念心TV 就是这样），后面 A B C D E。 */
+private fun keyRows(): List<List<String>> {
     val rows = ArrayList<List<String>>()
-    if (imeKey) {
-        rows.add(listOf("⌨") + KEY_CHARS.take(5))
-        var i = 5
-        while (i < KEY_CHARS.size) {
-            rows.add(KEY_CHARS.subList(i, minOf(i + 6, KEY_CHARS.size)))
-            i += 6
-        }
-    } else {
-        rows.add(KEY_CHARS.take(5))
-        var i = 5
-        while (i < KEY_CHARS.size) {
-            rows.add(KEY_CHARS.subList(i, minOf(i + 6, KEY_CHARS.size)))
-            i += 6
-        }
+    // 念心TV：字母区第一格是「⌨」键盘切换键，后面才是 A B C D E
+    rows.add(listOf("⌨") + KEY_CHARS.take(5))
+    var i = 5
+    while (i < KEY_CHARS.size) {
+        rows.add(KEY_CHARS.subList(i, minOf(i + 6, KEY_CHARS.size)))
+        i += 6
     }
     return rows
 }
@@ -95,7 +87,6 @@ fun SearchPage(
 ) {
     BackHandler { onDismiss() }
     // ▦ 是「切换键盘」：念心TV 点了之后第一行前面会多出一个 ⌨ 键
-    var imeKey by remember { mutableStateOf(false) }
     var digits by remember { mutableStateOf(false) }
 
     var caret by remember { mutableIntStateOf(query.length) }
@@ -175,23 +166,24 @@ fun SearchPage(
                     )
                 }
 
-                // 功能键：键盘切换 / ← / → / ⌫ / 搜索 / 返回
+                // 功能键（照念心TV）：二维码 / ← / → / ⌫ / 搜索 / 小房子
                 Row(
                     modifier = Modifier.padding(top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    KeyTile(icon = Icons.Filled.GridView) { imeKey = !imeKey }
+                    KeyTile(icon = Icons.Filled.QrCode2, requester = backRequester, onClick = onScan)
                     KeyTile(icon = Icons.Filled.ArrowBack) { caret = (caret - 1).coerceAtLeast(0) }
                     KeyTile(icon = Icons.Filled.ArrowForward) { caret = (caret + 1).coerceAtMost(query.length) }
                     KeyTile(icon = Icons.Filled.Backspace) { erase() }
                     KeyTile(icon = Icons.Filled.Search, requester = submitRequester) {
                         if (query.isNotBlank()) onSubmit()
                     }
-                    KeyTile(icon = Icons.Filled.QrCode2, requester = backRequester, onClick = onScan)
+                    // 最后一个是小房子：退出搜索
+                    KeyTile(icon = Icons.Filled.Home, onClick = onDismiss)
                 }
 
                 // 6 列键盘
-                val rows = keyRows(imeKey)
+                val rows = keyRows()
                 Column(Modifier.padding(top = 8.dp)) {
                     rows.forEach { row ->
                         Row(
