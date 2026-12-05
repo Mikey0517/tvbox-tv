@@ -127,7 +127,8 @@ fun SearchPage(
     // 一点搜索就切到「结果页」：标题 + 站点 chip + 海报网格（对齐念心TV）。
     // 加载中先给骨架占位，不然点了词条还停在输入页，看着像没反应。
     val loading = status is LoadStatus.Loading
-    if (loading || results.isNotEmpty()) {
+    // 搜不到也要停在结果页（显示空状态），别弹回输入页
+    if (loading || results.isNotEmpty() || status is LoadStatus.Error) {
         SearchResultsPage(query, siteName, results, resultSites, loading, onPick, onBackToSearch)
         return
     }
@@ -352,14 +353,7 @@ fun SearchPage(
                         color = Color.White,
                     )
                 }
-                if (status is LoadStatus.Error) {
-                    Text(
-                        text = status.message,
-                        fontSize = 14.sp,
-                        color = Color(0xFFFF8A80),
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
+
                 // 词条第一条对齐中间「功能键第一行」顶边（和左栏一致）
                 Spacer(Modifier.height(8.dp))
                 LazyColumn(
@@ -446,7 +440,8 @@ private fun SearchResultsPage(
             fontWeight = FontWeight.SemiBold,
             color = Color.White,
         )
-        Row(
+        // 没结果时不画 chip 行，直接给空状态
+        if (loading || results.isNotEmpty()) Row(
             modifier = Modifier.padding(top = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -486,16 +481,30 @@ private fun SearchResultsPage(
                     }
             }
         }
-        androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
-            columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(5),
+        if (!loading && results.isEmpty()) {
+            // 搜不到：留在结果页显示空状态（输入页右栏不再提示）
+            Box(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "没有搜到「" + query + "」\n换个词试试",
+                    fontSize = 20.sp,
+                    color = Color(0xFFCFCFCF),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+            }
+        } else androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+            // 和首页一样一行 6 个
+            columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(6),
             state = gridState,
             modifier = Modifier.padding(top = 12.dp).fillMaxWidth().weight(1f),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (loading) {
-                // card 区域骨架：和海报同尺寸（2:3），出结果就被真卡片替换
-                items(10) {
+                // card 区域骨架：和海报同尺寸（2:3），6 个一行铺两行
+                items(12) {
                     Box(
                         Modifier
                             .fillMaxWidth()
