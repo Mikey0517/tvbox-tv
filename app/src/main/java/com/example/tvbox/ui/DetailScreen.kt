@@ -156,8 +156,9 @@ fun DetailScreen(
     }
 
     val config = LocalConfiguration.current
-    // 16:9 预览框：念心TV 详情页实测占屏幕高度的 0.50（197/392.7dp），照抄
-    val previewHeight = config.screenHeightDp.dp * 0.50f
+    // 16:9 预览框：念心TV 是 0.50 屏高，但那样下面的剧集空间不够用，
+    // 折中取 0.42（约 165dp）——比原来的 0.32 大一圈，又能留出两行剧集
+    val previewHeight = config.screenHeightDp.dp * 0.42f
     val previewWidth = previewHeight * 16f / 9f
 
     val synopsis = plainText(detail?.content.orEmpty())
@@ -318,7 +319,7 @@ fun DetailScreen(
 
                 // 3. 类型 tag：只有这块滚动
                 if (episodes.isNotEmpty()) {
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(8.dp))
                     val isSeries = episodes.size > 1
                     val typeName = detail?.typeName?.takeIf { it.isNotBlank() }.orEmpty()
                     val label = when {
