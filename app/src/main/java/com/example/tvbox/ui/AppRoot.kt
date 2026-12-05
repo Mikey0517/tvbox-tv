@@ -42,6 +42,7 @@ import com.example.tvbox.source.LiveLoader
 import com.example.tvbox.source.SourceLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
@@ -799,30 +800,40 @@ fun TvBoxApp() {
                     if (vodTitle.isBlank()) return@LaunchedEffect
                     // 先等预览地址解析完，别跟它抢 :spider 进程（SpiderService 是串行的）
                     kotlinx.coroutines.delay(3_000)
-                    // CMS 站点（type 1）搜索又快又准，先试 6 个；spider 站点（type 3）搜索大多返回空
-                    // 而且一个就要 6~10 秒，只额外试 2 个。每个请求都设超时，绝不拖住详情页。
+                    // CMS 站点（type 1）搜索又快又准；spider 站点（type 3）大多超时，只试 2 个。
+                    // 全部并发 + 总预算 10 秒，避免串行把「站点」行拖到几十秒才出来。
                     val cms = cfg.sites.filter { it.key != current.siteKey && it.type == 1 }.take(6)
-                    val spiders = cfg.sites.filter { it.key != current.siteKey && it.type == 3 }.take(4)
+                    val spiders = cfg.sites.filter { it.key != current.siteKey && it.type == 3 }.take(2)
                     val candidates = cms + spiders
                     if (candidates.isEmpty()) return@LaunchedEffect
                     hitsLoading = true
-                    for (candidate in candidates) {
-                        if (siteHits.size >= 5) break
-                        val hit = withContext(Dispatchers.IO) {
-                            runCatching {
-                                kotlinx.coroutines.withTimeout(if (candidate.type == 3) 12_000L else 8_000L) {
-                                    SourceLoader.search(context, cfg, candidate, vodTitle)
+                    kotlinx.coroutines.withTimeoutOrNull(10_000) {
+                        coroutineScope {
+                            val jobs = candidates.map { candidate ->
+                                async {
+                                    val results = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            kotlinx.coroutines.withTimeout(if (candidate.type == 3) 9_000L else 6_000L) {
+                                                SourceLoader.search(context, cfg, candidate, vodTitle)
+                                            }
+                                        }.getOrNull().orEmpty()
+                                    }
+                                    // 先要片名完全一致的，没有再退回「包含」匹配（避免把综艺/花絮当成正片）
+                                    val exact = results.firstOrNull {
+                                        it.name.isNotBlank() && it.name.trim() == vodTitle.trim()
+                                    }
+                                    candidate to (exact ?: results.firstOrNull {
+                                        it.name.isNotBlank() && sameName(it.name, vodTitle)
+                                    })
                                 }
-                            }.getOrNull()
-                        }?.let { results ->
-                            // 先要片名完全一致的，没有再退回「包含」匹配（避免把综艺/花絮当成正片）
-                            val exact = results.firstOrNull {
-                                it.name.isNotBlank() && sameName(it.name, vodTitle) && it.name.trim() == vodTitle.trim()
                             }
-                            exact ?: results.firstOrNull { it.name.isNotBlank() && sameName(it.name, vodTitle) }
-                        }
-                        if (hit != null && siteHits.none { it.siteKey == candidate.key }) {
-                            siteHits = siteHits + SiteHit(candidate.key, candidate.name, hit.id, hit.name)
+                            for (job in jobs) {
+                                if (siteHits.size >= 5) break
+                                val (candidate, hit) = job.await()
+                                if (hit != null && siteHits.none { it.siteKey == candidate.key }) {
+                                    siteHits = siteHits + SiteHit(candidate.key, candidate.name, hit.id, hit.name)
+                                }
+                            }
                         }
                     }
                     hitsCache[cacheKey] = siteHits

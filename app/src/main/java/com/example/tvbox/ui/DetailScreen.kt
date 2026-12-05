@@ -221,7 +221,8 @@ fun DetailScreen(
                             // 和真实片名（24sp Bold）等高
                             SkeletonBlock(width = 220.dp, height = 32.dp)
                         } else {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                          Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = detail.name,
                                     fontSize = 24.sp,
@@ -245,6 +246,15 @@ fun DetailScreen(
                                     )
                                 }
                             }
+                            // 收藏按钮放标题行右侧，把「线路」整行让给 label + chip
+                            TvChip(
+                                text = if (isFavorite) "已收藏" else "收藏",
+                                selected = isFavorite,
+                                requester = remember { FocusRequester() },
+                                small = true,
+                                onClick = onToggleFavorite,
+                            )
+                          }
                             if (actorNames.isNotEmpty()) {
                                 Spacer(Modifier.height(6.dp))
                                 CastRow(names = actorNames)
@@ -277,29 +287,11 @@ fun DetailScreen(
                     )
                 }
 
-                // 2. 线路：贴着预览框下面（念心TV 预览底到线路 chip 只隔 14dp 左右）
+                // 2. 线路：「线路」label 和线路 chip 在同一行，chip 多了自动换行
                 if (flags.isNotEmpty()) {
                     Spacer(Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        DetailLabel("线路")
-                        Spacer(Modifier.weight(1f))
-                        TvChip(
-                            text = if (isFavorite) "已收藏" else "收藏",
-                            selected = isFavorite,
-                            requester = remember { FocusRequester() },
-                            small = true,
-                            onClick = onToggleFavorite,
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        contentPadding = PaddingValues(vertical = 2.dp),
-                    ) {
-                        itemsIndexed(items = flags, key = { index, flag -> "line-" + index + "-" + flag.name }) { index, flag ->
+                    LabeledChipRow(label = "线路") {
+                        flags.forEachIndexed { index, flag ->
                             TvChip(
                                 text = flag.name,
                                 selected = index == lineIndex,
@@ -317,18 +309,10 @@ fun DetailScreen(
                     }
                 }
 
-                // 3. 类型 tag：只有这块滚动
+                // 3. 选集：label 固定「选集」，第一行 chip 和 label 同一行；只有这块滚动
                 if (episodes.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
                     val isSeries = episodes.size > 1
-                    val typeName = detail?.typeName?.takeIf { it.isNotBlank() }.orEmpty()
-                    val label = when {
-                        isSeries -> if (typeName.isBlank()) "剧集" else typeName
-                        typeName.isBlank() -> "版本"
-                        else -> typeName
-                    }
-                    DetailLabel(if (isSeries) label + " · 共 " + episodes.size + " 集" else label)
-                    Spacer(Modifier.height(8.dp))
                     val tagLabels = when {
                         isSeries -> episodes.map { it.name }
                         flags.size > 1 -> flags.map { it.name }
@@ -341,22 +325,27 @@ fun DetailScreen(
                             .weight(1f)
                             .verticalScroll(rememberScrollState()),
                     ) {
-                        TypeTags(
-                            labels = tagLabels,
-                            selectedIndex = selectedTag,
-                            requesterFor = { index -> episodeRequester(index) },
-                            onPick = { index ->
-                                if (isSeries) {
-                                    episodeIndex = index
-                                    val targetLine = flags.getOrNull(lineIndex)
-                                    val targetEpisode = episodes.getOrNull(index)
-                                    if (targetLine != null && targetEpisode != null) onPlay(targetLine, targetEpisode)
-                                } else if (flags.size > 1) {
-                                    lineIndex = index
-                                    episodeIndex = 0
-                                }
-                            },
-                        )
+                        LabeledChipRow(label = "选集") {
+                            tagLabels.forEachIndexed { index, label ->
+                                TvChip(
+                                    text = label,
+                                    selected = index == selectedTag,
+                                    requester = episodeRequester(index),
+                                    small = true,
+                                    onClick = {
+                                        if (isSeries) {
+                                            episodeIndex = index
+                                            val targetLine = flags.getOrNull(lineIndex)
+                                            val targetEpisode = episodes.getOrNull(index)
+                                            if (targetLine != null && targetEpisode != null) onPlay(targetLine, targetEpisode)
+                                        } else if (flags.size > 1) {
+                                            lineIndex = index
+                                            episodeIndex = 0
+                                        }
+                                    },
+                                )
+                            }
+                        }
                         Spacer(Modifier.height(6.dp))
                     }
                 } else {
@@ -396,6 +385,32 @@ private fun plainText(raw: String): String {
         .replace("&rdquo;", "\u201D")
         .replace(Regex("\\s+"), " ")
         .trim()
+}
+
+/**
+ * 详情页「label + chip」行：label 固定宽度放左边，chip 从同一行往右排，多了自动换行，
+ * 换行后第二行仍然从 label 右边开始（和 label 竖直居中对齐第一行）。
+ */
+@Composable
+private fun LabeledChipRow(
+    label: String,
+    modifier: Modifier = Modifier,
+    content: @Composable androidx.compose.foundation.layout.FlowRowScope.() -> Unit,
+) {
+    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Box(
+            modifier = Modifier.width(46.dp).height(36.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) { DetailLabel(label) }
+        Spacer(Modifier.width(8.dp))
+        FlowRow(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            maxItemsInEachRow = 10,
+            content = content,
+        )
+    }
 }
 
 @Composable
@@ -475,32 +490,6 @@ private fun SynopsisBlock(
             ) {
                 Text(text = "更多", fontSize = 13.sp, color = TvBoxColors.Accent)
             }
-        }
-    }
-}
-
-/** 类型 tag 区：一行行排开的小 tag，点了按上层给的语义处理。 */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun TypeTags(
-    labels: List<String>,
-    selectedIndex: Int,
-    requesterFor: (Int) -> FocusRequester,
-    onPick: (Int) -> Unit,
-) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        maxItemsInEachRow = 10,
-    ) {
-        labels.forEachIndexed { index, label ->
-            TvChip(
-                text = label,
-                selected = index == selectedIndex,
-                requester = requesterFor(index),
-                small = true,
-                onClick = { onPick(index) },
-            )
         }
     }
 }
@@ -687,10 +676,21 @@ private fun OtherSpidersBar(
             .padding(top = 10.dp)
             .background(TvBoxColors.BackgroundElevated, RoundedCornerShape(10.dp))
             .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
     ) {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            itemsIndexed(items = hits, key = { _, hit -> hit.siteKey }) { _, hit ->
+        // 「站点」label 和下面的站点 chip 第一行对齐
+        Box(
+            modifier = Modifier.width(46.dp).height(36.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) { DetailLabel("站点") }
+        Spacer(Modifier.width(8.dp))
+        FlowRow(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            maxItemsInEachRow = 10,
+        ) {
+            hits.forEach { hit ->
                 SiteSwitchChip(
                     text = hit.siteName,
                     requester = requesters.getOrPut(hit.siteKey) { FocusRequester() },
