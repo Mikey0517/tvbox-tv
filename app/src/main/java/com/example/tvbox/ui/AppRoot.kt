@@ -125,6 +125,9 @@ fun TvBoxApp() {
     var showSpiderPicker by remember { mutableStateOf(false) }
     var showLivePicker by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
+    // 搜索页的「热搜」和「历史」
+    var hotWords by remember { mutableStateOf<List<String>>(emptyList()) }
+    var searchHistory by remember { mutableStateOf<List<String>>(emptyList()) }
     var searchQuery by remember { mutableStateOf("") }
     var searchStatus by remember { mutableStateOf<LoadStatus>(LoadStatus.Idle) }
     var searchResults by remember { mutableStateOf<List<VodItem>>(emptyList()) }
@@ -512,7 +515,23 @@ fun TvBoxApp() {
                 },
                 onPickSpider = { showSpiderPicker = true },
                 onOpenLive = { showLivePicker = true },
-                onSearch = { showSearch = true },
+                onSearch = {
+                    showSearch = true
+                    // 热搜词取自聚合库（最新的片名），拿不到就空着，不影响搜索
+                    if (hotWords.isEmpty()) {
+                        scope.launch {
+                            hotWords = runCatching {
+                                withContext(Dispatchers.IO) {
+                                    val body = Http.get(ServerEndpoint.WAN_BASE + "/api/cms/hot")
+                                    val array = org.json.JSONObject(body).optJSONArray("words")
+                                        ?: return@withContext emptyList<String>()
+                                    (0 until array.length()).map { array.optString(it) }
+                                        .filter { it.isNotBlank() }
+                                }
+                            }.getOrDefault(emptyList())
+                        }
+                    }
+                },
                 onOpenFavorites = { screen = Screen.Favorites },
                 onOpenHistory = { screen = Screen.History },
                 onPush = { showPush = true },
@@ -883,12 +902,20 @@ fun TvBoxApp() {
         }
 
         if (showSearch) {
-            SearchOverlay(
+            SearchPage(
                 query = searchQuery,
                 status = searchStatus,
                 results = searchResults,
+                hotWords = hotWords,
+                history = searchHistory,
                 onQueryChange = { searchQuery = it },
-                onSubmit = { currentSpider?.let { site -> doSearch(site, searchQuery) } },
+                onSubmit = {
+                    val word = searchQuery.trim()
+                    if (word.isNotBlank()) {
+                        searchHistory = (listOf(word) + searchHistory.filter { it != word }).take(20)
+                        currentSpider?.let { site -> doSearch(site, word) }
+                    }
+                },
                 onPick = { item ->
                     showSearch = false
                     currentSpider?.let { site -> openDetail(site, item.id, item.name) }
