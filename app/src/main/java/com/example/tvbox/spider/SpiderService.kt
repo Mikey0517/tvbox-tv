@@ -123,12 +123,15 @@ class SpiderService : Service() {
                 request.optString("pg", "1"),
                 parseExtend(request.optJSONObject("extend")),
             )
-            SpiderProtocol.OP_SEARCH -> SpiderRuntime.searchJson(
-                this,
-                config,
-                site,
-                request.optString("name"),
-            )
+            SpiderProtocol.OP_SEARCH -> {
+                // 搜索会同时问很多站点：没初始化过的一律跳过，避免每个站都弹一次加固包的 Toast
+                if (request.optBoolean("reuseOnly") && !SpiderRuntime.hasInstance(site)) {
+                    Log.d(TAG, "search skipped (cold spider): " + site.key)
+                    "{\"list\":[]}"
+                } else {
+                    SpiderRuntime.searchJson(this, config, site, request.optString("name"))
+                }
+            }
             SpiderProtocol.OP_PLAYER -> SpiderRuntime.playerContent(
                 this,
                 config,

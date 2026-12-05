@@ -206,6 +206,9 @@ object SpiderRuntime {
         )
     }
 
+    /** 这个站点是不是已经有现成的 spider 实例（有就不用再 Init，也就不会再弹加固包的 Toast）。 */
+    fun hasInstance(site: TvBoxSite): Boolean = instances.containsKey(site.key + "|" + site.api)
+
     /** 取得（并初始化）某个站点对应的 spider 实例。 */
     fun instance(context: Context, config: TvBoxConfig, site: TvBoxSite): Any {
         ensureLoaded(context, config)

@@ -100,7 +100,10 @@ object SourceLoader {
         keyword: String,
     ): List<VodItem> = when (site.type) {
         0, 1 -> MacCmsSource.searchJson(site, keyword)
-        3 -> parseItems(callSpider(context, config, site, SpiderProtocol.OP_SEARCH, name = keyword))
+        // 搜索只复用已有实例：冷启动的 spider 会触发加固包弹 Toast，切成站点时再初始化
+        3 -> parseItems(
+            callSpider(context, config, site, SpiderProtocol.OP_SEARCH, name = keyword, reuseOnly = true),
+        )
         else -> throw IllegalStateException("站点类型 " + site.type + " 暂不支持")
     }
 
@@ -216,6 +219,7 @@ object SourceLoader {
         flag: String = "",
         url: String = "",
         extend: Map<String, String> = emptyMap(),
+        reuseOnly: Boolean = false,
     ): String {
         val request = SpiderProtocol.request(
             op = op,
@@ -230,6 +234,7 @@ object SourceLoader {
             flag = flag,
             url = url,
             extend = extend,
+            reuseOnly = reuseOnly,
         )
         return SpiderClient.call(context, request).getOrThrow()
     }

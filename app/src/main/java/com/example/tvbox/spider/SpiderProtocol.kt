@@ -32,6 +32,11 @@ object SpiderProtocol {
         url: String = "",
         /** 分类筛选：categoryContent 的第 4 个参数 */
         extend: Map<String, String> = emptyMap(),
+        /**
+         * 只复用已经初始化过的 spider 实例：搜索这种要同时问很多站点的场景，
+         * 新建实例会让加固包弹「本接口免费分享」的 Toast，一堆站点就是一堆 Toast。
+         */
+        reuseOnly: Boolean = false,
     ): JSONObject = JSONObject().apply {
         put("op", op)
         put("spider", spider)
@@ -45,6 +50,7 @@ object SpiderProtocol {
         put("extend", JSONObject(extend as Map<*, *>))
         put("flag", flag)
         put("url", url)
+        put("reuseOnly", reuseOnly)
     }
 
     fun ok(json: String): String = JSONObject().apply {
