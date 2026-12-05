@@ -59,13 +59,23 @@ private val TileBg = Color(0xFF505050)
 private val KEY_CHARS = (('A'..'Z') + ('0'..'9')).map { it.toString() }
 
 /** 字母区第一格固定是「⌨」键盘切换键（念心TV 就是这样），后面 A B C D E。 */
+/** 念心TV 的第二套键盘：五笔字根。按键就是普通输入（和字母一样往搜索框塞字符），不做组字。 */
+private val WUBI_ROWS = listOf(
+    listOf("⌨", "幺", "攵", "门", "匚", "刂"),
+    listOf("土", "艹", "力", "牜", "马", "厂"),
+    listOf("卜", "忄", "丁", "丗", "亻", "尸"),
+    listOf("口", "阝", "女", "厶", "丨", "彳"),
+    listOf("山", "又", "纟", "巳", "廿", "廾"),
+    listOf("乚", "幺", "叉", "弓", "匕", "尢"),
+    listOf("乚", "儿", "0", "1", "2", "3"),
+    listOf("4", "5", "6", "7", "8", "9"),
+)
+
 private fun keyRows(digits: Boolean): List<List<String>> {
     val rows = ArrayList<List<String>>()
     if (digits) {
-        // 数字键盘：第一格仍是 ⌨（切回字母）
-        rows.add(listOf("⌨") + listOf("1", "2", "3", "4", "5"))
-        rows.add(listOf("6", "7", "8", "9", "0"))
-        return rows
+        // 五笔字根键盘（和念心TV 一样：点了只是普通输入）
+        return WUBI_ROWS
     }
     // 念心TV：字母区第一格是「⌨」键盘切换键，后面才是 A B C D E
     rows.add(listOf("⌨") + KEY_CHARS.take(5))
@@ -93,6 +103,7 @@ fun SearchPage(
 ) {
     BackHandler { onDismiss() }
     // ▦ 是「切换键盘」：念心TV 点了之后第一行前面会多出一个 ⌨ 键
+    // false=字母键盘，true=五笔字根键盘（念心TV 的第二套）
     var digits by remember { mutableStateOf(false) }
 
     var caret by remember { mutableIntStateOf(query.length) }
