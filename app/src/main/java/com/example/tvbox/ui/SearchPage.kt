@@ -5,16 +5,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,17 +28,39 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import com.example.tvbox.data.VodItem
-import com.example.tvbox.ui.theme.TvBoxColors
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.Backspace
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Search
 
 /**
  * 搜索页（对齐念心TV）：
- *   左：搜索历史   中：输入框 + 自绘键盘（A-Z / 0-9）   右：热搜（有结果时切到结果列表）
- * 不用系统输入法：电视遥控器上一个格子一个格子点才是正常操作。
+ *   左：搜索历史   中：输入框 + 功能键 + 6 列键盘   右：热搜 / 结果
+ * 配色照念心TV 取的真实值：页面 #646464、按键/chip #505050。
  */
+private val PageBg = Color(0xFF646464)
+private val TileBg = Color(0xFF505050)
+
+// A–Z 与 0–9 的排布照截图：S-W 是 5 个，后面的数字接在 XYZ 那一行
+private val KEY_ROWS = listOf(
+    listOf("A", "B", "C", "D", "E", "F"),
+    listOf("G", "H", "I", "J", "K", "L"),
+    listOf("M", "N", "O", "P", "Q", "R"),
+    listOf("S", "T", "U", "V", "W"),
+    listOf("X", "Y", "Z", "0", "1", "2"),
+    listOf("3", "4", "5", "6", "7", "8"),
+    listOf("9"),
+)
+
 @Composable
 fun SearchPage(
     query: String,
@@ -53,39 +76,37 @@ fun SearchPage(
     BackHandler { onDismiss() }
 
     var caret by remember { mutableIntStateOf(query.length) }
-    var digits by remember { mutableStateOf(false) }
-    val firstKeyRequester = remember { FocusRequester() }
     val submitRequester = remember { FocusRequester() }
+    val backRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { requestFocusWhenReady(submitRequester) }
 
     fun insert(ch: String) {
         val pos = caret.coerceIn(0, query.length)
-        val next = query.substring(0, pos) + ch + query.substring(pos)
-        onQueryChange(next)
-        caret = pos + ch.length
+        onQueryChange(query.substring(0, pos) + ch + query.substring(pos))
+        caret = pos + 1
     }
 
-    fun backspace() {
+    fun erase() {
         if (caret <= 0 || query.isEmpty()) return
         val pos = caret.coerceIn(0, query.length)
         onQueryChange(query.substring(0, pos - 1) + query.substring(pos))
         caret = pos - 1
     }
 
-    Box(Modifier.fillMaxSize().background(Color(0xF20B0D10))) {
+    Box(Modifier.fillMaxSize().background(PageBg)) {
         Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 18.dp),
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            // ---------- 左：历史 ----------
-            Column(Modifier.width(260.dp).fillMaxHeight()) {
-                Text("历史", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = TvBoxColors.TextPrimary)
+            // ---------------- 左：历史 ----------------
+            Column(Modifier.width(250.dp).fillMaxHeight()) {
+                Text("历史", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                 LazyColumn(
-                    modifier = Modifier.padding(top = 12.dp).fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 16.dp).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(history, key = { "h-" + it }) { word ->
-                        KeyTile(text = word, wide = true) {
+                        Pill(text = word) {
                             onQueryChange(word)
                             caret = word.length
                         }
@@ -93,90 +114,87 @@ fun SearchPage(
                 }
             }
 
-            // ---------- 中：输入 + 键盘 ----------
+            // ---------------- 中：输入 + 功能键 + 键盘 ----------------
             Column(Modifier.weight(1f).fillMaxHeight()) {
+                // 输入显示行：✓ 图标 + 关键字
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().height(44.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text("🔍", fontSize = 20.sp, color = TvBoxColors.TextSecondary)
-                    val shown = if (query.isBlank()) {
-                        "关键字…"
-                    } else {
-                        query.substring(0, caret.coerceIn(0, query.length)) + "|" +
-                            query.substring(caret.coerceIn(0, query.length))
-                    }
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = null,
+                        tint = Color(0xFFEDEDED),
+                        modifier = Modifier.size(28.dp),
+                    )
                     Text(
-                        text = shown,
-                        fontSize = 22.sp,
-                        color = if (query.isBlank()) TvBoxColors.TextMuted else TvBoxColors.TextPrimary,
+                        text = if (query.isBlank()) {
+                            "关键字…"
+                        } else {
+                            query.substring(0, caret.coerceIn(0, query.length)) + "|" +
+                                query.substring(caret.coerceIn(0, query.length))
+                        },
+                        fontSize = 26.sp,
+                        color = if (query.isBlank()) Color(0xFFCFCFCF) else Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
 
-                // 功能键：字母/数字、左移、右移、退格、搜索
+                // 功能键：键盘切换 / ← / → / ⌫ / 搜索 / 返回
                 Row(
-                    modifier = Modifier.padding(top = 12.dp).fillMaxWidth(),
+                    modifier = Modifier.padding(top = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    KeyTile(text = if (digits) "ABC" else "123", square = true) { digits = !digits }
-                    KeyTile(text = "←", square = true) { caret = (caret - 1).coerceAtLeast(0) }
-                    KeyTile(text = "→", square = true) { caret = (caret + 1).coerceAtMost(query.length) }
-                    KeyTile(text = "⌫", square = true) { backspace() }
-                    KeyTile(text = "清空", square = true) {
-                        onQueryChange("")
-                        caret = 0
-                    }
-                    KeyTile(text = "搜索", square = true, requester = submitRequester) {
+                    KeyTile(icon = Icons.Filled.GridView) {}
+                    KeyTile(icon = Icons.Filled.ArrowBack) { caret = (caret - 1).coerceAtLeast(0) }
+                    KeyTile(icon = Icons.Filled.ArrowForward) { caret = (caret + 1).coerceAtMost(query.length) }
+                    KeyTile(icon = Icons.Filled.Backspace) { erase() }
+                    KeyTile(icon = Icons.Filled.Search, requester = submitRequester) {
                         if (query.isNotBlank()) onSubmit()
                     }
+                    KeyTile(icon = Icons.Filled.Home, requester = backRequester, onClick = onDismiss)
                 }
 
-                // 键盘：6 列
-                val keys = if (digits) ('0'..'9').map { it.toString() }
-                else ('A'..'Z').map { it.toString() }
-                val rows = keys.chunked(6)
-                Column(Modifier.padding(top = 12.dp)) {
-                    rows.forEachIndexed { rowIndex, row ->
+                // 6 列键盘
+                Column(Modifier.padding(top = 14.dp)) {
+                    KEY_ROWS.forEach { row ->
                         Row(
                             modifier = Modifier.padding(bottom = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             row.forEach { ch ->
-                                KeyTile(
-                                    text = ch,
-                                    square = true,
-                                    requester = if (rowIndex == 0) firstKeyRequester else null,
-                                ) { insert(ch) }
+                                KeyTile(text = ch) { insert(ch) }
                             }
                         }
                     }
                 }
             }
 
-            // ---------- 右：热搜 / 结果 ----------
-            Column(Modifier.width(360.dp).fillMaxHeight()) {
+            // ---------------- 右：热搜 / 结果 ----------------
+            Column(Modifier.width(300.dp).fillMaxHeight()) {
                 Text(
                     text = if (results.isEmpty()) "热搜" else "结果 " + results.size,
-                    fontSize = 22.sp,
+                    fontSize = 26.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = TvBoxColors.TextPrimary,
+                    color = Color.White,
                 )
                 if (status is LoadStatus.Error) {
                     Text(
                         text = status.message,
-                        fontSize = 13.sp,
-                        color = TvBoxColors.Error,
+                        fontSize = 14.sp,
+                        color = Color(0xFFFF8A80),
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
                 LazyColumn(
-                    modifier = Modifier.padding(top = 12.dp).fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 16.dp).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     if (results.isEmpty()) {
                         items(hotWords, key = { "hot-" + it }) { word ->
-                            KeyTile(text = word, wide = true) {
+                            Pill(text = word) {
                                 onQueryChange(word)
                                 caret = word.length
                                 onSubmit()
@@ -184,7 +202,7 @@ fun SearchPage(
                         }
                     } else {
                         items(results, key = { it.id }) { item ->
-                            KeyTile(text = item.name, wide = true) { onPick(item) }
+                            Pill(text = item.name) { onPick(item) }
                         }
                     }
                 }
@@ -193,33 +211,42 @@ fun SearchPage(
     }
 }
 
-/** 搜索页里的小格子：键盘按键 / 历史 / 热搜 / 结果都用它。 */
+/** 历史/热搜/结果用的胶囊。 */
+@Composable
+private fun Pill(text: String, onClick: () -> Unit) {
+    TvTile(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
+        radius = 12.dp,
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+        contentAlignment = Alignment.CenterStart,
+        background = TileBg,
+    ) {
+        Text(text = text, fontSize = 18.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** 键盘按键：64dp 方块，底色 #505050，聚焦白框。 */
 @Composable
 private fun KeyTile(
-    text: String,
-    square: Boolean = false,
-    wide: Boolean = false,
+    text: String = "",
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     requester: FocusRequester? = null,
     onClick: () -> Unit,
 ) {
-    val modifier = when {
-        square -> Modifier.size(width = 76.dp, height = 56.dp)
-        else -> Modifier.fillMaxWidth()
-    }
     TvTile(
-        modifier = modifier,
+        modifier = Modifier.size(64.dp),
         onClick = onClick,
         requester = requester,
         radius = 10.dp,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
-        contentAlignment = if (square) Alignment.Center else Alignment.CenterStart,
+        contentPadding = PaddingValues(0.dp),
+        contentAlignment = Alignment.Center,
+        background = TileBg,
     ) {
-        Text(
-            text = text,
-            fontSize = if (square) 18.sp else 15.sp,
-            color = TvBoxColors.TextPrimary,
-            maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-        )
+        if (icon != null) {
+            Icon(imageVector = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
+        } else {
+            Text(text = text, fontSize = 20.sp, color = Color.White)
+        }
     }
 }

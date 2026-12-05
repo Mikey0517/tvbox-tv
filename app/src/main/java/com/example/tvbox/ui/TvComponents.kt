@@ -326,6 +326,8 @@ fun TvTile(
     contentAlignment: Alignment = Alignment.CenterStart,
     /** 圆角：默认 6dp 的方块感；首页工具栏按钮 8dp，分类 chip 用 24dp 的胶囊。 */
     radius: androidx.compose.ui.unit.Dp = 6.dp,
+    /** 底色：默认用主题 Surface；搜索页按键/胶囊传念心TV 的 #505050。 */
+    background: androidx.compose.ui.graphics.Color = TvBoxColors.Surface,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -333,7 +335,7 @@ fun TvTile(
     val shape = RoundedCornerShape(radius)
 
     val base = modifier
-        .background(if (focused) TvBoxColors.SurfaceFocused else TvBoxColors.Surface, shape)
+        .background(if (focused) TvBoxColors.SurfaceFocused else background, shape)
         .then(
             if (focused) Modifier.border(2.dp, TvBoxColors.BorderFocused, shape) else Modifier,
         )
