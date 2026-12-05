@@ -151,13 +151,7 @@ fun SearchPage(
             }
 
             // ---------------- 中：输入 + 功能键 + 键盘 ----------------
-            Column(
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    // 尺寸按念心TV 保持不变；放不下时中间栏可以上下滚动，焦点走到最后一行也能看见
-                    .verticalScroll(rememberScrollState()),
-            ) {
+            Column(Modifier.weight(1f).fillMaxHeight()) {
                 // 输入显示行：✓ 图标 + 关键字
                 Row(
                     modifier = Modifier
@@ -210,7 +204,12 @@ fun SearchPage(
 
                 // 6 列键盘
                 val rows = keyRows(digits)
-                Column(Modifier.padding(top = 8.dp)) {
+                // 只有键盘区域滚动：输入框和第一行功能键固定不动
+                Column(
+                    Modifier
+                        .padding(top = 8.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
                     rows.forEach { row ->
                         Row(
                             modifier = Modifier.padding(bottom = 6.dp),
@@ -252,12 +251,12 @@ fun SearchPage(
                     if (results.isEmpty() && hotWords.isEmpty()) {
                         // 热搜还在拉的时候先给占位，别让右栏空着
                         items(6) { index ->
+                            // 占位和热搜 tag 同尺寸：宽度跟内容走、13sp 高度
                             Box(
                                 Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 2.dp)
-                                    .background(TileBg, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-                                    .height(38.dp),
+                                    .width(if (index % 2 == 0) 96.dp else 72.dp)
+                                    .height(28.dp)
+                                    .background(TileBg, androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
                             )
                         }
                     } else if (results.isEmpty()) {
