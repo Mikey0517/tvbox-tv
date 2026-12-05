@@ -2,6 +2,8 @@ package com.example.tvbox.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -153,8 +155,10 @@ fun SearchPage(
             // ---------------- 左：历史 ----------------
             Column(Modifier.width(120.dp).fillMaxHeight()) {
                 Text("历史", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                // 让词条和中间键盘区顶部对齐（标题 28 + 这段 = 输入行 30 + 间距 6 + 功能键 33 + 间距 8）
+                Spacer(Modifier.height(48.dp))
                 LazyColumn(
-                    modifier = Modifier.padding(top = 16.dp).fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(history, key = { "h-" + it }) { word ->
@@ -200,6 +204,12 @@ fun SearchPage(
                         .height(30.dp)
                         .focusRequester(inputRequester)
                         .focusable()
+                        // 手机/平板上直接用手指点也要弹键盘
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null,
+                            onClick = { editing = true },
+                        )
                         .onPreviewKeyEvent { event ->
                             // 方向键照常往下走；按 OK 进入编辑态 → 弹系统键盘
                             if (event.type == androidx.compose.ui.input.key.KeyEventType.KeyDown &&
@@ -308,8 +318,9 @@ fun SearchPage(
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
+                Spacer(Modifier.height(48.dp))
                 LazyColumn(
-                    modifier = Modifier.padding(top = 16.dp).fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     if (results.isEmpty() && query.isNotBlank() && suggestions.isNotEmpty()) {
