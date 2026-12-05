@@ -72,6 +72,30 @@ object Http {
         return callWith(httpClient, url, request) { it.string() }
     }
 
+    /**
+     * 带重试的 GET：公网 + 家庭网络偶发解析/连接超时时重试几次，
+     * 避免一次抖动就让配置加载直接失败（真机上出现过：浏览器能开、App 直接超时）。
+     */
+    fun getRetry(
+        url: String,
+        headers: Map<String, String>? = null,
+        userAgent: String? = null,
+        attempts: Int = 3,
+    ): String {
+        var last: Exception? = null
+        for (i in 1..attempts) {
+            try {
+                return get(url, headers, userAgent)
+            } catch (e: Exception) {
+                last = e
+                // 4xx/5xx 不重试；只有连不上/超时才重试
+                if (e is HttpException && e.code > 0) throw e
+                if (i < attempts) Thread.sleep(400L * i)
+            }
+        }
+        throw last ?: IllegalStateException("请求失败：" + url)
+    }
+
     /** 探测用短超时客户端：连接/读/整次调用压到同一个上限。 */
     private fun probeClient(timeoutMs: Long): OkHttpClient =
         client.newBuilder()

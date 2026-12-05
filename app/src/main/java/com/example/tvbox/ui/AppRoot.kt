@@ -211,14 +211,14 @@ fun TvBoxApp() {
                 // （例：https://tv.菜妮丝.top）。先按默认 UA 取，不是 JSON 就换 okhttp UA 重取一次。
                 // 优先用配置里那个源；失败了自动退回公网源（家里 NAT 回环不通时的救命路径）
                 runCatching {
-                    var text = Http.get(url)
-                    if (!looksLikeJson(text)) text = Http.get(url, userAgent = "okhttp/4.12.0")
+                    var text = Http.getRetry(url)
+                    if (!looksLikeJson(text)) text = Http.getRetry(url, userAgent = "okhttp/4.12.0")
                     TvBoxConfigParser.parse(text)
                 }.getOrElse { first ->
                     if (url.trim() == ServerEndpoint.PUBLIC_CONFIG) throw first
-                    var text = Http.get(ServerEndpoint.PUBLIC_CONFIG)
+                    var text = Http.getRetry(ServerEndpoint.PUBLIC_CONFIG)
                     if (!looksLikeJson(text)) {
-                        text = Http.get(ServerEndpoint.PUBLIC_CONFIG, userAgent = "okhttp/4.12.0")
+                        text = Http.getRetry(ServerEndpoint.PUBLIC_CONFIG, userAgent = "okhttp/4.12.0")
                     }
                     TvBoxConfigParser.parse(text)
                 }
