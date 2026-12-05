@@ -18,12 +18,15 @@ data class ServerHit(
  *   3. 局域网  http://192.168.1.100:8002
  *   4. 公网    https://tvbox.mikeyxu.top:8443
  *
- * 所以「在家」会自动走局域网（快、不绕公网），「在外面」自动落到公网。
+ * 现在默认优先公网（家里和外面用同一套地址），局域网只作为兜底。
  */
 object ServerEndpoint {
 
-    const val LAN_BASE = "http://192.168.1.100:8002"
     const val WAN_BASE = "https://tvbox.mikeyxu.top:8443"
+    const val LAN_BASE = "http://192.168.1.100:8002"
+
+    /** 公网配置文件地址：源和更新统一走它（家里/外面同一套地址） */
+    const val PUBLIC_CONFIG = WAN_BASE + "/api/config"
 
     @Volatile
     private var lastGood: String? = null
@@ -32,10 +35,11 @@ object ServerEndpoint {
     fun candidates(manual: String = ""): List<String> {
         val list = ArrayList<String>(4)
         val manualBase = manual.trim().trimEnd('/')
+        // 顺序：手填 > 公网 > 上次可用 > 局域网兜底
         if (manualBase.isNotBlank()) list += manualBase
+        if (WAN_BASE !in list) list += WAN_BASE
         lastGood?.let { if (it !in list) list += it }
         if (LAN_BASE !in list) list += LAN_BASE
-        if (WAN_BASE !in list) list += WAN_BASE
         return list
     }
 
