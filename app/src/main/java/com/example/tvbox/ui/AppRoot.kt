@@ -179,6 +179,22 @@ fun TvBoxApp() {
         return left == right || left.contains(right) || right.contains(left)
     }
 
+    /**
+     * 点播源统一用公网地址。
+     * 老版本存过 http://192.168.x.x:8002/api/config 这种局域网地址，这里一次性迁到公网，
+     * 免得「设置里看着还是局域网」。
+     */
+    fun migrateToPublicSource(url: String): String {
+        val trimmed = url.trim()
+        if (trimmed.isBlank()) return trimmed
+        val isLan = trimmed.startsWith("http://192.168.") ||
+            trimmed.startsWith("http://10.") ||
+            trimmed.startsWith("http://127.0.0.1") ||
+            trimmed.startsWith("http://localhost") ||
+            trimmed.startsWith("http://192.168.1.100:8002")
+        return if (isLan) ServerEndpoint.PUBLIC_CONFIG else trimmed
+    }
+
     suspend fun loadConfig(url: String) {
         if (url.isBlank()) {
             config = null
@@ -432,11 +448,16 @@ fun TvBoxApp() {
         // 地址是自动探测的：局域网能用就用局域网，不行再走公网
         refreshUpdate(serverUrl)
         val saved = settings.readConfigUrl()
-        configUrl = saved
-        if (saved.isBlank()) {
+        // 点播源统一走公网：把以前存下的局域网地址自动迁到 https://tvbox.mikeyxu.top:8443/api/config
+        val migrated = migrateToPublicSource(saved)
+        if (migrated != saved) {
+            runCatching { settings.saveConfigUrl(migrated) }
+        }
+        configUrl = migrated
+        if (migrated.isBlank()) {
             screen = Screen.Settings
         } else {
-            loadConfig(saved)
+            loadConfig(migrated)
         }
     }
 
