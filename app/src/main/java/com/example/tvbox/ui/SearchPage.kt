@@ -95,12 +95,12 @@ fun SearchPage(
 
     Box(Modifier.fillMaxSize().background(PageBg)) {
         Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 14.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 18.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // ---------------- 左：历史 ----------------
-            Column(Modifier.width(180.dp).fillMaxHeight()) {
-                Text("历史", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            Column(Modifier.width(120.dp).fillMaxHeight()) {
+                Text("历史", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                 LazyColumn(
                     modifier = Modifier.padding(top = 16.dp).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -135,7 +135,7 @@ fun SearchPage(
                             query.substring(0, caret.coerceIn(0, query.length)) + "|" +
                                 query.substring(caret.coerceIn(0, query.length))
                         },
-                        fontSize = 26.sp,
+                        fontSize = 22.sp,
                         color = if (query.isBlank()) Color(0xFFCFCFCF) else Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -144,8 +144,8 @@ fun SearchPage(
 
                 // 功能键：键盘切换 / ← / → / ⌫ / 搜索 / 返回
                 Row(
-                    modifier = Modifier.padding(top = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     KeyTile(icon = Icons.Filled.GridView) {}
                     KeyTile(icon = Icons.Filled.ArrowBack) { caret = (caret - 1).coerceAtLeast(0) }
@@ -158,11 +158,11 @@ fun SearchPage(
                 }
 
                 // 6 列键盘
-                Column(Modifier.padding(top = 14.dp)) {
+                Column(Modifier.padding(top = 10.dp)) {
                     KEY_ROWS.forEach { row ->
                         Row(
-                            modifier = Modifier.padding(bottom = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(bottom = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             row.forEach { ch ->
                                 KeyTile(text = ch) { insert(ch) }
@@ -173,10 +173,10 @@ fun SearchPage(
             }
 
             // ---------------- 右：热搜 / 结果 ----------------
-            Column(Modifier.width(210.dp).fillMaxHeight()) {
+            Column(Modifier.width(360.dp).fillMaxHeight()) {
                 Text(
                     text = if (results.isEmpty()) "热搜" else "结果 " + results.size,
-                    fontSize = 24.sp,
+                    fontSize = 22.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Color.White,
                 )
@@ -218,11 +218,11 @@ private fun Pill(text: String, onClick: () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         onClick = onClick,
         radius = 12.dp,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
         contentAlignment = Alignment.CenterStart,
         background = TileBg,
     ) {
-        Text(text = text, fontSize = 16.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text = text, fontSize = 15.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -235,18 +235,18 @@ private fun KeyTile(
     onClick: () -> Unit,
 ) {
     TvTile(
-        modifier = Modifier.size(64.dp),
+        modifier = Modifier.size(35.dp),
         onClick = onClick,
         requester = requester,
-        radius = 10.dp,
+        radius = 8.dp,
         contentPadding = PaddingValues(0.dp),
         contentAlignment = Alignment.Center,
         background = TileBg,
     ) {
         if (icon != null) {
-            Icon(imageVector = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
+            Icon(imageVector = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
         } else {
-            Text(text = text, fontSize = 20.sp, color = Color.White)
+            Text(text = text, fontSize = 18.sp, color = Color.White)
         }
     }
 }
