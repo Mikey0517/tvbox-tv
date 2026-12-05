@@ -590,13 +590,16 @@ fun TvBoxApp() {
                         scope.launch {
                             hotWords = runCatching {
                                 withContext(Dispatchers.IO) {
-                                    val body = Http.get(ServerEndpoint.WAN_BASE + "/api/cms/hot")
+                                    // 手机侧公网偶尔抖（DNS/握手超时），热搜走带重试的 GET，失败别让右栏空着
+                                    val body = Http.getRetry(ServerEndpoint.WAN_BASE + "/api/cms/hot")
                                     val array = org.json.JSONObject(body).optJSONArray("words")
                                         ?: return@withContext emptyList<String>()
                                     (0 until array.length()).map { array.optString(it) }
                                         .filter { it.isNotBlank() }
                                 }
-                            }.getOrDefault(emptyList())
+                            }.onFailure { android.util.Log.w("TvBoxHot", "热搜拉取失败: " + it) }
+                                .onSuccess { android.util.Log.i("TvBoxHot", "热搜 " + it.size + " 条") }
+                                .getOrDefault(emptyList())
                         }
                     }
                 },
