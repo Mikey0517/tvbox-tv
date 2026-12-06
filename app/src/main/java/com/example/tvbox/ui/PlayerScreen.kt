@@ -511,8 +511,12 @@ fun PlayerScreen(
                 if (event.type != KeyEventType.KeyDown) {
                     false
                 } else {
-                    osdVisible = true
-                    osdTick += 1
+                    // 快进/快退不唤出菜单（画面上会有个时间提示就够了），其它键才把菜单叫出来
+                    val seekKey = event.key == Key.DirectionLeft || event.key == Key.DirectionRight
+                    if (!seekKey) {
+                        osdVisible = true
+                        osdTick += 1
+                    }
                     // 焦点在操作栏/进度条上时，方向键归它们自己用
                     if (!rootFocused) {
                         return@onPreviewKeyEvent false
@@ -523,11 +527,18 @@ fun PlayerScreen(
                             true
                         }
                         Key.DirectionLeft -> {
-                            player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0))
+                            // 逐次累加 + 长按加速（和进度条上的行为一致）
+                            seekTo(
+                                runCatching { player.currentPosition }.getOrDefault(positionMs) -
+                                    holdStepMs(event),
+                            )
                             true
                         }
                         Key.DirectionRight -> {
-                            player.seekTo(player.currentPosition + 10_000)
+                            seekTo(
+                                runCatching { player.currentPosition }.getOrDefault(positionMs) +
+                                    holdStepMs(event),
+                            )
                             true
                         }
                         Key.DirectionUp -> {
@@ -828,6 +839,8 @@ private fun PlayerActionChip(
 
     Box(
         modifier = Modifier
+            // 固定高度：不同字数/倍速值的按钮（1.00 / 刷新中… / 上集）高度要一样齐
+            .height(34.dp)
             .let { if (requester != null) it.focusRequester(requester) else it }
             .focusable(interactionSource = interactionSource)
             .onPreviewKeyEvent { event ->
@@ -871,7 +884,8 @@ private fun PlayerActionChip(
                     Modifier
                 },
             )
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,

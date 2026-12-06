@@ -356,7 +356,15 @@ fun TvBoxApp() {
         }
     }
 
-    fun play(site: TvBoxSite, flag: VodFlag, episode: VodEpisode, title: String, startPositionMs: Long = 0L) {
+    fun play(
+        site: TvBoxSite,
+        flag: VodFlag,
+        episode: VodEpisode,
+        title: String,
+        startPositionMs: Long = 0L,
+        /** 详情页预览已经解析好的地址：直接用，省掉一次解析（切换全屏更快） */
+        readyUrl: String? = null,
+    ) {
         // 「第几集」按在这条线路里的序号算：不同源的集名不一样，序号能对上
         val playName = (detail?.name ?: title).trim()
         val playOrdinal = flag.episodes.indexOfFirst { it.url == episode.url && it.name == episode.name }
@@ -368,7 +376,10 @@ fun TvBoxApp() {
             playPosStore.read(playName, playOrdinal)
         }
         scope.launch {
-            runCatching { playUrlFor(site, flag, episode) }.onSuccess { url ->
+            val resolved = readyUrl?.takeIf { it.isNotBlank() }
+                ?.let { Result.success(it) }
+                ?: runCatching { playUrlFor(site, flag, episode) }
+            resolved.onSuccess { url ->
                 runCatching {
                     watchStore.record(
                         WatchRecord(
@@ -998,8 +1009,8 @@ fun TvBoxApp() {
                         val target = site ?: throw IllegalStateException("站点已失效，回首页重进")
                         playUrlFor(target, flag, episode)
                     },
-                    onPlay = { flag, episode, fromPreviewMs ->
-                        if (site != null) play(site, flag, episode, vodTitle, fromPreviewMs)
+                    onPlay = { flag, episode, fromPreviewMs, readyUrl ->
+                        if (site != null) play(site, flag, episode, vodTitle, fromPreviewMs, readyUrl)
                     },
                     // 详情页预览也接着上次的进度播（片名归一化，换源通用）
                     resumeMsOf = { ordinal ->

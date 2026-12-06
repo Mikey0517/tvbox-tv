@@ -110,8 +110,11 @@ fun DetailScreen(
     isFavorite: Boolean = false,
     onToggleFavorite: () -> Unit = {},
     resolvePlay: suspend (VodFlag, VodEpisode) -> String,
-    /** 三个参数：线路、集、以及缩略播放已经到了的位置（0 = 从头播） */
-    onPlay: (VodFlag, VodEpisode, Long) -> Unit,
+    /**
+     * 四个参数：线路、集、缩略播放已经到了的位置（0 = 从头播）、
+     * 以及预览已经解析好的播放地址（非空就直接用，省掉进全屏前的一次解析，切换更快）
+     */
+    onPlay: (VodFlag, VodEpisode, Long, String?) -> Unit,
     /** 这一集上次看到哪儿（毫秒）：预览直接从这儿开始 */
     resumeMsOf: (Int) -> Long = { 0L },
     onSwitchSite: (SiteHit) -> Unit,
@@ -210,8 +213,9 @@ fun DetailScreen(
                                 val targetLine = line
                                 val targetEpisode = episode
                                 if (targetLine != null && targetEpisode != null) {
-                                    // 缩略播放看到哪儿，全屏就从哪儿接上
-                                    onPlay(targetLine, targetEpisode, previewMs)
+                                    // 缩略播放看到哪儿，全屏就从哪儿接上；
+                                    // previewUrl 是已经解析好的地址，直接交给播放页，少一次解析等待
+                                    onPlay(targetLine, targetEpisode, previewMs, previewUrl)
                                 }
                             },
                             onMoveDown = {
@@ -350,7 +354,7 @@ fun DetailScreen(
                                             val targetLine = flags.getOrNull(lineIndex)
                                             val targetEpisode = episodes.getOrNull(index)
                                             if (targetLine != null && targetEpisode != null) {
-                                                onPlay(targetLine, targetEpisode, 0L)
+                                                onPlay(targetLine, targetEpisode, 0L, null)
                                             }
                                         } else if (flags.size > 1) {
                                             lineIndex = index
