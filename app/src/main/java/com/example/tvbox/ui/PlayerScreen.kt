@@ -331,6 +331,13 @@ fun PlayerScreen(
     val rootFocused by rootInteraction.collectIsFocusedAsState()
     LaunchedEffect(Unit) { requestFocusWhenReady(rootRequester) }
 
+    // 画面裸奔（菜单收起）时保证根节点拿着焦点：焦点丢了的话遥控器方向键会整个失效
+    LaunchedEffect(osdVisible, showEpisodes, trackDialog) {
+        if (!osdVisible && !showEpisodes && trackDialog == null) {
+            requestFocusWhenReady(rootRequester)
+        }
+    }
+
     // 菜单 5 秒没人操作就收起来（焦点在菜单/进度条上也收，收起时把焦点还给播放器根节点，
     // 否则摇控器会对着一个已经消失的按钮发呆）
     LaunchedEffect(osdTick, osdVisible, showEpisodes, trackDialog) {
@@ -355,6 +362,46 @@ fun PlayerScreen(
         keySeek = true
         scrubMs = clamped
         runCatching { player.seekTo(clamped) }
+    }
+
+    /**
+     * 兜底：万一 Compose 这边没拿到焦点（遥控器事件被 Surface / 系统吃掉），
+     * 直接在宿主 View 上接管方向键，保证全屏里 ←/→ 一定能快退快进。
+     * Compose 正常消费掉的事件不会走到这里，不会重复 seek。
+     */
+    val hostView = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(hostView) {
+        hostView.setOnKeyListener { _, keyCode, event ->
+            if (event.action != android.view.KeyEvent.ACTION_DOWN) {
+                false
+            } else {
+                val step = holdStepKeyCode(event.repeatCount)
+                when (keyCode) {
+                    android.view.KeyEvent.KEYCODE_DPAD_LEFT,
+                    android.view.KeyEvent.KEYCODE_MEDIA_REWIND,
+                    -> {
+                        val at = runCatching { player.currentPosition }.getOrDefault(0L)
+                        seekTo(at - step)
+                        true
+                    }
+                    android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
+                    android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+                    -> {
+                        val at = runCatching { player.currentPosition }.getOrDefault(0L)
+                        seekTo(at + step)
+                        true
+                    }
+                    android.view.KeyEvent.KEYCODE_MENU -> {
+                        osdVisible = true
+                        osdTick += 1
+                        scope.launch { requestFocusWhenReady(firstActionRequester) }
+                        true
+                    }
+                    else -> false
+                }
+            }
+        }
+        onDispose { hostView.setOnKeyListener(null) }
     }
 
     fun goEpisode(index: Int) {
@@ -941,15 +988,16 @@ private fun ProgressScrubber(
  * 按住不放时步长逐级变大：10s → 30s → 1min → 3min → 10min。
  * 遥控器的重复事件带 repeatCount，按得越久它越大，正好拿来当加速档位。
  */
-private fun holdStepMs(event: androidx.compose.ui.input.key.KeyEvent): Long {
-    val repeat = event.nativeKeyEvent.repeatCount
-    return when {
-        repeat < 2 -> 10_000L
-        repeat < 5 -> 30_000L
-        repeat < 10 -> 60_000L
-        repeat < 20 -> 180_000L
-        else -> 600_000L
-    }
+private fun holdStepMs(event: androidx.compose.ui.input.key.KeyEvent): Long =
+    holdStepKeyCode(event.nativeKeyEvent.repeatCount)
+
+/** 按住不放的加速档：按得越久，一次跳得越远。 */
+private fun holdStepKeyCode(repeat: Int): Long = when {
+    repeat < 2 -> 10_000L
+    repeat < 5 -> 30_000L
+    repeat < 10 -> 60_000L
+    repeat < 20 -> 180_000L
+    else -> 600_000L
 }
 
 private fun buildTrackOptions(player: Player, type: Int): List<TrackOption> {
