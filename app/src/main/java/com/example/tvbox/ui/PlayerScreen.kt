@@ -139,6 +139,11 @@ fun PlayerScreen(
     startPositionMs: Long = 0L,
     /** 播放位置上报：上层按「片名 + 第几集」存起来，下次接着播 */
     onSavePosition: (Long) -> Unit = {},
+    /**
+     * 详情页缩略播放已经解码好的播放器实例。
+     * 传进来就复用它：切全屏不再重新建解码器、重新拉流，画面是接着走的（不会黑屏"缓冲中"）。
+     */
+    sharedPlayer: androidx.media3.exoplayer.ExoPlayer? = null,
 ) {
     BackHandler { onBack() }
 
@@ -188,7 +193,18 @@ fun PlayerScreen(
 
     // 硬解/软解切换时重建播放器；重建前把位置存下来
     // 请求头每次现取：切线路/切集、刷新之后地址可能换源，头也得跟着换
-    val player = remember(hardware) { buildPlayer(context, hardware, defaultTunnel) { headersRef.get() } }
+    // 有交接过来的实例就不新建播放器（省一次解码器初始化，也少一个实例要释放）
+    val ownedPlayer = remember(hardware, sharedPlayer) {
+        if (sharedPlayer == null) buildPlayer(context, hardware, defaultTunnel) { headersRef.get() } else null
+    }
+    val player = sharedPlayer ?: ownedPlayer!!
+    // 预览是静音的，进全屏要出声
+    LaunchedEffect(player) {
+        if (sharedPlayer != null) {
+            runCatching { player.volume = 1f }
+            runCatching { player.playWhenReady = true }
+        }
+    }
 
     val speedKb = rememberNetworkSpeedKb(active = true)
     val clock = rememberClockText()
@@ -221,6 +237,7 @@ fun PlayerScreen(
         onDispose {
             restorePosition = runCatching { player.currentPosition }.getOrDefault(-1L)
             player.removeListener(listener)
+            // 共享来的实例也要在这里释放：详情页返回后会重建自己的预览播放器
             player.release()
         }
     }
@@ -233,13 +250,17 @@ fun PlayerScreen(
         if (!marksLoaded) return@LaunchedEffect
         buffering = true
         runCatching {
-            player.setMediaItem(MediaItem.fromUri(currentUrl))
+            // 从缩略播放接管过来的播放器：地址一样就别重新装载，否则会黑屏缓冲一下再跳进度
+            val currentUri = player.currentMediaItem?.localConfiguration?.uri?.toString()
+            val alreadyLoaded = sharedPlayer != null && currentUri == currentUrl
+            if (!alreadyLoaded) player.setMediaItem(MediaItem.fromUri(currentUrl))
             if (restorePosition > 0) {
                 player.seekTo(restorePosition)
                 restorePosition = -1L
             } else if (startMs > 0) {
                 // 详情页缩略播放看到哪儿，全屏就从哪儿接上
-                player.seekTo(startMs)
+                val drift = kotlin.math.abs(runCatching { player.currentPosition }.getOrDefault(0L) - startMs)
+                if (!alreadyLoaded || drift > 1_500L) player.seekTo(startMs)
                 startMs = -1L
             } else if (introMs > 0) {
                 // 片头标记：每集都从这个位置开始
@@ -248,7 +269,7 @@ fun PlayerScreen(
                 // 没记过标记时，用播放设置里的默认片头跳过
                 player.seekTo(skipIntroSec * 1000L)
             }
-            player.prepare()
+            if (!alreadyLoaded) player.prepare()
             player.playWhenReady = true
         }.onFailure { e -> errorText = e.message ?: e.toString() }
     }
@@ -529,7 +550,9 @@ fun PlayerScreen(
                     }
                     when (event.key) {
                         Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                            if (player.isPlaying) player.pause() else player.play()
+                            // 用 playWhenReady 判断：刚进播放页/正在缓冲时 isPlaying 还是 false，
+                            // 拿 isPlaying 判断会出现"按 OK 没反应"（它去执行 play 了）
+                            if (player.playWhenReady) player.pause() else player.play()
                             true
                         }
                         Key.DirectionLeft -> {

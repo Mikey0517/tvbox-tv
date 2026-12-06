@@ -114,7 +114,7 @@ fun DetailScreen(
      * 四个参数：线路、集、缩略播放已经到了的位置（0 = 从头播）、
      * 以及预览已经解析好的播放地址（非空就直接用，省掉进全屏前的一次解析，切换更快）
      */
-    onPlay: (VodFlag, VodEpisode, Long, String?) -> Unit,
+    onPlay: (VodFlag, VodEpisode, Long, String?, androidx.media3.exoplayer.ExoPlayer?) -> Unit,
     /** 这一集上次看到哪儿（毫秒）：预览直接从这儿开始 */
     resumeMsOf: (Int) -> Long = { 0L },
     onSwitchSite: (SiteHit) -> Unit,
@@ -131,6 +131,8 @@ fun DetailScreen(
     var previewUrl by remember(detail?.id) { mutableStateOf<String?>(null) }
     var previewError by remember(detail?.id) { mutableStateOf<String?>(null) }
     var showSynopsis by remember { mutableStateOf(false) }
+    // 预览播放器交接给全屏之后，本页销毁时不能再 release 它
+    var handedOverPlayer by remember { mutableStateOf<androidx.media3.exoplayer.ExoPlayer?>(null) }
 
     val line = flags.getOrNull(lineIndex)
     val episodes = line?.episodes.orEmpty()
@@ -209,13 +211,14 @@ fun DetailScreen(
                             poster = detail.pic,
                             error = previewError,
                             requester = previewRequester,
-                            onOpen = { previewMs ->
+                            onOpen = { previewMs, previewExo ->
                                 val targetLine = line
                                 val targetEpisode = episode
                                 if (targetLine != null && targetEpisode != null) {
-                                    // 缩略播放看到哪儿，全屏就从哪儿接上；
-                                    // previewUrl 是已经解析好的地址，直接交给播放页，少一次解析等待
-                                    onPlay(targetLine, targetEpisode, previewMs, previewUrl)
+                                    // 缩略播放的实例 + 已解析地址 + 当前进度一起交给全屏：
+                                    // 不再新建解码器、不再重新拉流，切过去就是接着播
+                                    handedOverPlayer = previewExo
+                                    onPlay(targetLine, targetEpisode, previewMs, previewUrl, previewExo)
                                 }
                             },
                             onMoveDown = {
@@ -225,10 +228,9 @@ fun DetailScreen(
                             },
                             // 上次看到哪儿就从哪儿接着播（跨源共用同一份进度）
                             startMs = remember(episodeIndex, lineIndex, detail?.id) { resumeMsOf(episodeIndex) },
-                            // 叠一行当前选中的线路 · 集名：切完能一眼看出换了源
-                            caption = listOf(line?.name.orEmpty(), episode?.name.orEmpty())
-                                .filter { it.isNotBlank() }
-                                .joinToString(" · "),
+                            // 播放器交接给全屏后，本页销毁时不能 release 它
+                            shouldRelease = { handedOverPlayer == null },
+
                         )
                     }
 
@@ -354,7 +356,7 @@ fun DetailScreen(
                                             val targetLine = flags.getOrNull(lineIndex)
                                             val targetEpisode = episodes.getOrNull(index)
                                             if (targetLine != null && targetEpisode != null) {
-                                                onPlay(targetLine, targetEpisode, 0L, null)
+                                                onPlay(targetLine, targetEpisode, 0L, null, null)
                                             }
                                         } else if (flags.size > 1) {
                                             lineIndex = index
@@ -522,12 +524,14 @@ private fun PreviewBox(
     error: String?,
     requester: FocusRequester,
     /** 参数是缩略播放当前的播放位置（毫秒），全屏接着播 */
-    onOpen: (Long) -> Unit,
+    onOpen: (Long, androidx.media3.exoplayer.ExoPlayer?) -> Unit,
     onMoveDown: () -> Unit,
     /** 预览左下角的「线路 · 集名」，用来确认切换生效 */
     caption: String = "",
     /** 续播位置：预览也接着上次的进度播 */
     startMs: Long = 0L,
+    /** 播放器是否已经交接给全屏（交接后这里销毁不能 release） */
+    shouldRelease: () -> Boolean = { true },
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
@@ -535,7 +539,7 @@ private fun PreviewBox(
     var previewPlayer by remember { mutableStateOf<androidx.media3.exoplayer.ExoPlayer?>(null) }
     val openAtCurrentPosition = {
         val at = runCatching { previewPlayer?.currentPosition ?: 0L }.getOrDefault(0L)
-        onOpen(if (at > 3_000L) at else 0L)
+        onOpen(if (at > 3_000L) at else 0L, previewPlayer)
     }
 
     Box(
@@ -576,6 +580,8 @@ private fun PreviewBox(
                 modifier = Modifier.fillMaxSize(),
                 onPlayerReady = { previewPlayer = it },
                 startMs = startMs,
+                // 交给全屏之后这里不要再 release，否则全屏刚拿到就被释放
+                shouldRelease = shouldRelease,
             )
             poster.isNotBlank() -> AsyncImage(
                 model = poster,
@@ -635,6 +641,8 @@ private fun InlinePlayer(
     onPlayerReady: (androidx.media3.exoplayer.ExoPlayer) -> Unit = {},
     /** 起播位置：续播用 */
     startMs: Long = 0L,
+    /** 播放器是不是已经交给全屏了（交给之后这里销毁就不能 release） */
+    shouldRelease: () -> Boolean = { true },
 ) {
     val context = LocalContext.current
     // headers 变了（换线路/换源）要重建，否则新地址还带着旧站点的 UA/Referer
@@ -684,7 +692,7 @@ private fun InlinePlayer(
         player.addListener(listener)
         onDispose {
             player.removeListener(listener)
-            player.release()
+            if (shouldRelease()) player.release()
         }
     }
 

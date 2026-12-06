@@ -81,6 +81,8 @@ private sealed interface Screen {
         /** 进度记忆用的片名（跨源通用）和「第几集」 */
         val playName: String = "",
         val playOrdinal: Int = -1,
+        /** 复用详情页预览的播放器实例（交接在 handoverPlayer 里） */
+        val reusePlayer: Boolean = false,
     ) : Screen
     data class Live(val sourceIndex: Int) : Screen
 }
@@ -118,6 +120,8 @@ fun TvBoxApp() {
     // 服务器地址自动检测：serverUrl 是用户手填的（留空=纯自动），界面上不显示连接信息。
     var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
     // 下载进度（0f..1f，null = 没在下载）和错误/状态文字
+    // 详情页预览交接过来的播放器（进全屏时复用，避免重建解码器/重新拉流）
+    var handoverPlayer by remember { mutableStateOf<androidx.media3.exoplayer.ExoPlayer?>(null) }
     var updateFraction by remember { mutableStateOf<Float?>(null) }
     var updateProgress by remember { mutableStateOf<String?>(null) }
 
@@ -370,12 +374,15 @@ fun TvBoxApp() {
         startPositionMs: Long = 0L,
         /** 详情页预览已经解析好的地址：直接用，省掉一次解析（切换全屏更快） */
         readyUrl: String? = null,
+        /** 详情页预览的播放器实例：能复用就不重建，切全屏不会黑屏缓冲 */
+        handover: androidx.media3.exoplayer.ExoPlayer? = null,
     ) {
         // 「第几集」按在这条线路里的序号算：不同源的集名不一样，序号能对上
         val playName = (detail?.name ?: title).trim()
         val playOrdinal = flag.episodes.indexOfFirst { it.url == episode.url && it.name == episode.name }
             .let { if (it >= 0) it else 0 }
         // 详情页缩略播放已经播到一半就用它，否则用记下的进度
+        handoverPlayer = handover
         val resumeMs = if (startPositionMs > 5_000L) {
             startPositionMs
         } else {
@@ -413,6 +420,7 @@ fun TvBoxApp() {
                     startPositionMs = resumeMs,
                     playName = playName,
                     playOrdinal = playOrdinal,
+                    reusePlayer = handover != null,
                 )
             }.onFailure { e ->
                 screen = Screen.Detail(site.key, detail?.id.orEmpty(), detail?.name.orEmpty())
@@ -1021,8 +1029,8 @@ fun TvBoxApp() {
                         val target = site ?: throw IllegalStateException("站点已失效，回首页重进")
                         playUrlFor(target, flag, episode)
                     },
-                    onPlay = { flag, episode, fromPreviewMs, readyUrl ->
-                        if (site != null) play(site, flag, episode, vodTitle, fromPreviewMs, readyUrl)
+                    onPlay = { flag, episode, fromPreviewMs, readyUrl, handover ->
+                        if (site != null) play(site, flag, episode, vodTitle, fromPreviewMs, readyUrl, handover)
                     },
                     // 详情页预览也接着上次的进度播（片名归一化，换源通用）
                     resumeMsOf = { ordinal ->
@@ -1076,6 +1084,8 @@ fun TvBoxApp() {
                 baseTitle = detail?.name.orEmpty(),
                 // 详情页缩略播放的进度：进来接着播
                 startPositionMs = current.startPositionMs,
+                // 从缩略播放进来时复用那个已经解码好的播放器
+                sharedPlayer = if (current.reusePlayer) handoverPlayer else null,
                 onSavePosition = { at ->
                     if (current.playName.isNotBlank()) {
                         playPosStore.save(current.playName, current.playOrdinal, at)

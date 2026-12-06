@@ -57,6 +57,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -137,6 +139,7 @@ fun HomeScreen(
     val historyRequester = remember { FocusRequester() }
     val pushRequester = remember { FocusRequester() }
     val listState = rememberLazyListState()
+    val layoutScope = rememberCoroutineScope()
     val categoryRequesters = remember { mutableMapOf<String, FocusRequester>() }
     val posterRequesters = remember { mutableMapOf<String, FocusRequester>() }
 
@@ -194,6 +197,14 @@ fun HomeScreen(
                             name = spiderName.ifBlank { "选择站点" },
                             requester = spiderRequester,
                             onClick = onPickSpider,
+                            // 下键直接落到分类条上的「首页」，别让焦点乱跳
+                            onMoveDown = {
+                                val target = categoryRequesters[selectedCategoryId]
+                                    ?: categoryRequesters[tabs.firstOrNull()?.typeId.orEmpty()]
+                                if (target != null) {
+                                    layoutScope.launch { requestFocusWhenReady(target) }
+                                }
+                            },
                         )
                     }
                     Spacer(Modifier.weight(1f))
@@ -558,6 +569,7 @@ private fun SpiderTitle(
     name: String,
     requester: FocusRequester,
     onClick: () -> Unit,
+    onMoveDown: () -> Unit = {},
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
@@ -569,13 +581,20 @@ private fun SpiderTitle(
             .focusRequester(requester)
             .focusable(interactionSource = interactionSource)
             .onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown &&
-                    (event.key == Key.DirectionCenter || event.key == Key.Enter)
-                ) {
-                    onClick()
-                    true
-                } else {
+                if (event.type != KeyEventType.KeyDown) {
                     false
+                } else {
+                    when (event.key) {
+                        Key.DirectionCenter, Key.Enter -> {
+                            onClick()
+                            true
+                        }
+                        Key.DirectionDown -> {
+                            onMoveDown()
+                            true
+                        }
+                        else -> false
+                    }
                 }
             }
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
