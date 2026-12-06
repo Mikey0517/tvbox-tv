@@ -338,6 +338,14 @@ fun PlayerScreen(
         }
     }
 
+    // 菜单一出现就把焦点放到「第一个可用按钮」上。
+    // 放在这里而不是按键回调里：按键那一刻 OSD 还没组合出来，FocusRequester 还没 attach，请求必然失败。
+    LaunchedEffect(osdVisible) {
+        if (osdVisible) {
+            requestFocusWhenReady(firstActionRequester, maxFrames = 90)
+        }
+    }
+
     // 菜单 5 秒没人操作就收起来（焦点在菜单/进度条上也收，收起时把焦点还给播放器根节点，
     // 否则摇控器会对着一个已经消失的按钮发呆）
     LaunchedEffect(osdTick, osdVisible, showEpisodes, trackDialog) {
