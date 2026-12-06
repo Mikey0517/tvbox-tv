@@ -145,6 +145,9 @@ fun PlayerScreen(
 
     var currentUrl by remember(url) { mutableStateOf(url) }
     var currentHeaders by remember(url) { mutableStateOf(headers) }
+    // 播放器建一次就复用，必须用一个不随重组变身的容器把最新请求头传给它
+    val headersRef = remember { java.util.concurrent.atomic.AtomicReference(headers) }
+    LaunchedEffect(currentHeaders) { headersRef.set(currentHeaders) }
     var currentIndex by remember(url) { mutableIntStateOf(episodeIndex) }
     var hardware by remember { mutableStateOf(defaultHardware) }
     var restorePosition by remember { mutableLongStateOf(-1L) }
@@ -182,17 +185,14 @@ fun PlayerScreen(
     var trackDialog by remember { mutableStateOf<Int?>(null) } // C.TRACK_TYPE_*，null = 关闭
 
     // 硬解/软解切换时重建播放器；重建前把位置存下来
-    val player = remember(hardware) { buildPlayer(context, hardware, defaultTunnel) }
+    // 请求头每次现取：切线路/切集、刷新之后地址可能换源，头也得跟着换
+    val player = remember(hardware) { buildPlayer(context, hardware, defaultTunnel) { headersRef.get() } }
 
     val speedKb = rememberNetworkSpeedKb(active = true)
     val clock = rememberClockText()
 
-    // 标题跟随当前集数（切集后不能还显示第1集）
-    val displayTitle = if (episodes.isNotEmpty() && currentIndex in episodes.indices) {
-        (if (baseTitle.isNotBlank()) baseTitle else title) + " · " + episodes[currentIndex].name
-    } else {
-        title
-    }
+    // 全屏左上角只显示片名：线路、集数这些不用堆在画面上
+    val displayTitle = if (baseTitle.isNotBlank()) baseTitle else title
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -1138,12 +1138,30 @@ private fun isTelevision(context: android.content.Context): Boolean {
  * 造播放器。
  * hardware=true 走系统硬解；false 用软件解码器（PREFER_SOFTWARE）。
  */
-private fun buildPlayer(context: android.content.Context, hardware: Boolean, tunnel: Boolean): ExoPlayer {
+private fun buildPlayer(
+    context: android.content.Context,
+    hardware: Boolean,
+    tunnel: Boolean,
+    /** 每次真正发请求时去取当前的请求头：切线路/切集换出来的地址要带上对应的 UA/Referer，否则 403。 */
+    headersProvider: () -> Map<String, String> = { emptyMap() },
+): ExoPlayer {
     val httpFactory = DefaultHttpDataSource.Factory()
         .setUserAgent("okhttp/3.15")
         .setAllowCrossProtocolRedirects(true)
         .setConnectTimeoutMs(15000)
         .setReadTimeoutMs(20000)
+
+    // 用 ResolvingDataSource 在每次打开前把请求头补上（MediaItem 本身不带 headers）
+    val resolving = androidx.media3.datasource.ResolvingDataSource.Factory(
+        DefaultDataSource.Factory(context, httpFactory),
+    ) { dataSpec ->
+        val extra = headersProvider()
+        if (extra.isEmpty()) {
+            dataSpec
+        } else {
+            dataSpec.withRequestHeaders(extra)
+        }
+    }
 
     val renderersFactory = DefaultRenderersFactory(context).setEnableDecoderFallback(true)
     if (!hardware) {
@@ -1157,6 +1175,6 @@ private fun buildPlayer(context: android.content.Context, hardware: Boolean, tun
 
     return ExoPlayer.Builder(context, renderersFactory)
         .setTrackSelector(trackSelector)
-        .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, httpFactory)))
+        .setMediaSourceFactory(DefaultMediaSourceFactory(resolving))
         .build()
 }

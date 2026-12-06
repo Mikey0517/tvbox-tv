@@ -1017,9 +1017,8 @@ fun TvBoxApp() {
                 defaultSpeed = playSpeed.toFloatOrNull() ?: 1f,
                 skipIntroSec = skipIntroSec.toIntOrNull() ?: 0,
                 skipOutroSec = skipOutroSec.toIntOrNull() ?: 0,
-                baseTitle = listOf(detail?.name.orEmpty(), current.flagName)
-                    .filter { it.isNotBlank() }
-                    .joinToString(" · "),
+                // 播放页左上角只显示片名（线路/集数不上屏）
+                baseTitle = detail?.name.orEmpty(),
                 // 详情页缩略播放的进度：进来接着播
                 startPositionMs = current.startPositionMs,
                 resolvePlay = { episode ->

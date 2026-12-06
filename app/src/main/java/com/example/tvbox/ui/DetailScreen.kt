@@ -217,6 +217,10 @@ fun DetailScreen(
                                     scope.launch { requestFocusWhenReady(lineRequester(lineIndex.coerceAtLeast(0))) }
                                 }
                             },
+                            // 叠一行当前选中的线路 · 集名：切完能一眼看出换了源
+                            caption = listOf(line?.name.orEmpty(), episode?.name.orEmpty())
+                                .filter { it.isNotBlank() }
+                                .joinToString(" · "),
                         )
                     }
 
@@ -512,6 +516,8 @@ private fun PreviewBox(
     /** 参数是缩略播放当前的播放位置（毫秒），全屏接着播 */
     onOpen: (Long) -> Unit,
     onMoveDown: () -> Unit,
+    /** 预览左下角的「线路 · 集名」，用来确认切换生效 */
+    caption: String = "",
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
@@ -569,6 +575,25 @@ private fun PreviewBox(
             )
         }
 
+        // 左下角：当前线路 · 集名（切完能确认真的换了源）
+        if (caption.isNotBlank() && error == null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x99000000))))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = caption,
+                    fontSize = 12.sp,
+                    color = Color(0xCCFFFFFF),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
         // 正常播放时什么都不画；只有失败才提示一句，避免遮住画面
         if (error != null) {
             Box(
@@ -599,7 +624,8 @@ private fun InlinePlayer(
     onPlayerReady: (androidx.media3.exoplayer.ExoPlayer) -> Unit = {},
 ) {
     val context = LocalContext.current
-    val player = remember {
+    // headers 变了（换线路/换源）要重建，否则新地址还带着旧站点的 UA/Referer
+    val player = remember(headers) {
         // 和播放页一致：把站点要求的 UA / Referer 透传给数据源，否则 m3u8 常被判 403
         val httpFactory = DefaultHttpDataSource.Factory()
             .setUserAgent(headers["User-Agent"] ?: "okhttp/3.15")
