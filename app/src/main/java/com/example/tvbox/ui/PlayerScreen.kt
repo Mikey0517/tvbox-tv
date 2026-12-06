@@ -135,6 +135,8 @@ fun PlayerScreen(
     /** 切集时左上角标题要跟着变：片名 · 线路，后面自动补当前集名。 */
     baseTitle: String = "",
     resolvePlay: (suspend (VodEpisode) -> PlaybackSource)? = null,
+    /** 从详情页缩略播放进来时带上播放进度：全屏接着播，不是从头开始。 */
+    startPositionMs: Long = 0L,
 ) {
     BackHandler { onBack() }
 
@@ -146,8 +148,11 @@ fun PlayerScreen(
     var currentIndex by remember(url) { mutableIntStateOf(episodeIndex) }
     var hardware by remember { mutableStateOf(defaultHardware) }
     var restorePosition by remember { mutableLongStateOf(-1L) }
+    // 首帧起播位置：缩略播放的进度；用掉一次就清空
+    var startMs by remember(url) { mutableLongStateOf(startPositionMs) }
 
-    var osdVisible by remember { mutableStateOf(true) }
+    // 进全屏先干净画面：菜单要按遥控器的菜单键才出来
+    var osdVisible by remember { mutableStateOf(false) }
     var osdTick by remember { mutableIntStateOf(0) }
     val isTv = remember(context) { isTelevision(context) }
     var errorText by remember { mutableStateOf<String?>(null) }
@@ -164,6 +169,8 @@ fun PlayerScreen(
     var speed by remember { mutableFloatStateOf(defaultSpeed) }
     var repeatOne by remember { mutableStateOf(false) }
     var scrubMs by remember { mutableStateOf<Long?>(null) }
+    // scrubMs 是按键 seek 造成的（拖拽时为 false），用来决定要不要自动清掉
+    var keySeek by remember { mutableStateOf(false) }
 
     // 片头/片尾标记：一部片所有集数共用；-1 表示还没记
     val markStore = remember { PlayMarkStore(context) }
@@ -228,6 +235,10 @@ fun PlayerScreen(
             if (restorePosition > 0) {
                 player.seekTo(restorePosition)
                 restorePosition = -1L
+            } else if (startMs > 0) {
+                // 详情页缩略播放看到哪儿，全屏就从哪儿接上
+                player.seekTo(startMs)
+                startMs = -1L
             } else if (introMs > 0) {
                 // 片头标记：每集都从这个位置开始
                 player.seekTo(introMs)
@@ -279,6 +290,15 @@ fun PlayerScreen(
         }
     }
 
+    // 按左右键 seek 之后，时间标签短暂停在目标位置，0.8 秒后回到实时进度（拖拽不受影响）
+    LaunchedEffect(scrubMs, keySeek) {
+        if (keySeek && scrubMs != null) {
+            delay(800)
+            scrubMs = null
+            keySeek = false
+        }
+    }
+
     val rootRequester = remember { FocusRequester() }
     val firstActionRequester = remember { FocusRequester() }
     val scrubberRequester = remember { FocusRequester() }
@@ -286,11 +306,11 @@ fun PlayerScreen(
     val rootFocused by rootInteraction.collectIsFocusedAsState()
     LaunchedEffect(Unit) { requestFocusWhenReady(rootRequester) }
 
-    // OSD 自动收起：只有焦点还在播放器根节点时才收（暂停时不收）。
-    // 焦点已经进了菜单/进度条就不收，否则 4 秒后 OSD 消失、焦点跟着丢，遥控器按不动。
-    LaunchedEffect(osdTick, paused, rootFocused) {
-        if (osdVisible && !paused && rootFocused) {
-            delay(4000)
+    // 菜单 5 秒没人操作就收起来（焦点在菜单/进度条上也收，收起时把焦点还给播放器根节点，
+    // 否则摇控器会对着一个已经消失的按钮发呆）
+    LaunchedEffect(osdTick, osdVisible, showEpisodes, trackDialog) {
+        if (osdVisible && !showEpisodes && trackDialog == null) {
+            delay(5000)
             osdVisible = false
             scrubMs = null
             requestFocusWhenReady(rootRequester)
@@ -300,7 +320,16 @@ fun PlayerScreen(
     fun commitScrub() {
         val target = scrubMs
         scrubMs = null
+        keySeek = false
         if (target != null) runCatching { player.seekTo(target) }
+    }
+
+    /** 进度条上按左右键：直接跳过去（长按由调用方给更大的步长）。 */
+    fun seekTo(target: Long) {
+        val clamped = target.coerceIn(0L, if (durationMs > 0) durationMs else Long.MAX_VALUE)
+        keySeek = true
+        scrubMs = clamped
+        runCatching { player.seekTo(clamped) }
     }
 
     fun goEpisode(index: Int) {
@@ -634,7 +663,8 @@ fun PlayerScreen(
                             text = action.text,
                             enabled = action.enabled,
                             onClick = action.onClick,
-                            onMoveDown = { scope.launch { requestFocusWhenReady(rootRequester) } },
+                            // 按钮下键进进度条（不是回根节点），这样进度条用摇控器也够得着
+                            onMoveDown = { scope.launch { requestFocusWhenReady(scrubberRequester) } },
                             requester = if (index == firstEnabled) firstActionRequester else null,
                             marked = action.marked,
                         )
@@ -656,6 +686,8 @@ fun PlayerScreen(
                         scrubMs = scrubMs,
                         onScrub = { scrubMs = it },
                         onCommit = { commitScrub() },
+                        onSeek = { seekTo(it) },
+                        currentMs = { runCatching { player.currentPosition }.getOrDefault(positionMs) },
                         onMoveUp = { scope.launch { requestFocusWhenReady(firstActionRequester) } },
                         onMoveDown = { scope.launch { requestFocusWhenReady(rootRequester) } },
                         requester = scrubberRequester,
@@ -782,6 +814,10 @@ private fun ProgressScrubber(
     scrubMs: Long?,
     onScrub: (Long) -> Unit,
     onCommit: () -> Unit,
+    /** 左右键：直接跳过去，不等 OK 确认 */
+    onSeek: (Long) -> Unit,
+    /** 当前真实播放位置（连按/长按时要基于它累加，不能基于 500ms 刷新一次的 positionMs） */
+    currentMs: () -> Long,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     requester: FocusRequester,
@@ -810,11 +846,11 @@ private fun ProgressScrubber(
                 } else {
                     when (event.key) {
                         Key.DirectionLeft -> {
-                            onScrub(((scrubMs ?: positionMs) - 10_000L).coerceIn(0L, maxOf(durationMs, 0L)))
+                            onSeek(currentMs() - holdStepMs(event))
                             true
                         }
                         Key.DirectionRight -> {
-                            onScrub(((scrubMs ?: positionMs) + 10_000L).coerceIn(0L, maxOf(durationMs, 0L)))
+                            onSeek(currentMs() + holdStepMs(event))
                             true
                         }
                         Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
@@ -873,6 +909,21 @@ private fun ProgressScrubber(
                     RoundedCornerShape(50),
                 ),
         )
+    }
+}
+
+/**
+ * 按住不放时步长逐级变大：10s → 30s → 1min → 3min → 10min。
+ * 遥控器的重复事件带 repeatCount，按得越久它越大，正好拿来当加速档位。
+ */
+private fun holdStepMs(event: androidx.compose.ui.input.key.KeyEvent): Long {
+    val repeat = event.nativeKeyEvent.repeatCount
+    return when {
+        repeat < 2 -> 10_000L
+        repeat < 5 -> 30_000L
+        repeat < 10 -> 60_000L
+        repeat < 20 -> 180_000L
+        else -> 600_000L
     }
 }
 

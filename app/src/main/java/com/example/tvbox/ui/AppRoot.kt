@@ -75,6 +75,8 @@ private sealed interface Screen {
         val flagName: String = "",
         val episodes: List<VodEpisode> = emptyList(),
         val episodeIndex: Int = -1,
+        /** 详情页缩略播放的进度，全屏接着播 */
+        val startPositionMs: Long = 0L,
     ) : Screen
     data class Live(val sourceIndex: Int) : Screen
 }
@@ -348,7 +350,7 @@ fun TvBoxApp() {
         }
     }
 
-    fun play(site: TvBoxSite, flag: VodFlag, episode: VodEpisode, title: String) {
+    fun play(site: TvBoxSite, flag: VodFlag, episode: VodEpisode, title: String, startPositionMs: Long = 0L) {
         scope.launch {
             runCatching { playUrlFor(site, flag, episode) }.onSuccess { url ->
                 runCatching {
@@ -375,6 +377,7 @@ fun TvBoxApp() {
                     flagName = flag.name,
                     episodes = flag.episodes,
                     episodeIndex = flag.episodes.indexOfFirst { it.url == episode.url && it.name == episode.name },
+                    startPositionMs = startPositionMs,
                 )
             }.onFailure { e ->
                 screen = Screen.Detail(site.key, detail?.id.orEmpty(), detail?.name.orEmpty())
@@ -977,8 +980,8 @@ fun TvBoxApp() {
                         val target = site ?: throw IllegalStateException("站点已失效，回首页重进")
                         playUrlFor(target, flag, episode)
                     },
-                    onPlay = { flag, episode ->
-                        if (site != null) play(site, flag, episode, vodTitle)
+                    onPlay = { flag, episode, fromPreviewMs ->
+                        if (site != null) play(site, flag, episode, vodTitle, fromPreviewMs)
                     },
                     onSwitchSite = { hit ->
                         siteOf(hit.siteKey)?.let { openDetail(it, hit.vodId, hit.vodName) }
@@ -1017,6 +1020,8 @@ fun TvBoxApp() {
                 baseTitle = listOf(detail?.name.orEmpty(), current.flagName)
                     .filter { it.isNotBlank() }
                     .joinToString(" · "),
+                // 详情页缩略播放的进度：进来接着播
+                startPositionMs = current.startPositionMs,
                 resolvePlay = { episode ->
                     val target = siteOf(current.siteKey) ?: currentSpider
                         ?: throw IllegalStateException("站点已失效，返回详情页重进")

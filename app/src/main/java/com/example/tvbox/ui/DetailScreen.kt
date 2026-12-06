@@ -110,7 +110,8 @@ fun DetailScreen(
     isFavorite: Boolean = false,
     onToggleFavorite: () -> Unit = {},
     resolvePlay: suspend (VodFlag, VodEpisode) -> String,
-    onPlay: (VodFlag, VodEpisode) -> Unit,
+    /** 三个参数：线路、集、以及缩略播放已经到了的位置（0 = 从头播） */
+    onPlay: (VodFlag, VodEpisode, Long) -> Unit,
     onSwitchSite: (SiteHit) -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
@@ -203,10 +204,13 @@ fun DetailScreen(
                             poster = detail.pic,
                             error = previewError,
                             requester = previewRequester,
-                            onOpen = {
+                            onOpen = { previewMs ->
                                 val targetLine = line
                                 val targetEpisode = episode
-                                if (targetLine != null && targetEpisode != null) onPlay(targetLine, targetEpisode)
+                                if (targetLine != null && targetEpisode != null) {
+                                    // 缩略播放看到哪儿，全屏就从哪儿接上
+                                    onPlay(targetLine, targetEpisode, previewMs)
+                                }
                             },
                             onMoveDown = {
                                 if (flags.isNotEmpty()) {
@@ -337,7 +341,9 @@ fun DetailScreen(
                                             episodeIndex = index
                                             val targetLine = flags.getOrNull(lineIndex)
                                             val targetEpisode = episodes.getOrNull(index)
-                                            if (targetLine != null && targetEpisode != null) onPlay(targetLine, targetEpisode)
+                                            if (targetLine != null && targetEpisode != null) {
+                                                onPlay(targetLine, targetEpisode, 0L)
+                                            }
                                         } else if (flags.size > 1) {
                                             lineIndex = index
                                             episodeIndex = 0
@@ -503,11 +509,18 @@ private fun PreviewBox(
     poster: String,
     error: String?,
     requester: FocusRequester,
-    onOpen: () -> Unit,
+    /** 参数是缩略播放当前的播放位置（毫秒），全屏接着播 */
+    onOpen: (Long) -> Unit,
     onMoveDown: () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
+    // 缩略播放的播放器：点 OK 时读它的 currentPosition
+    var previewPlayer by remember { mutableStateOf<androidx.media3.exoplayer.ExoPlayer?>(null) }
+    val openAtCurrentPosition = {
+        val at = runCatching { previewPlayer?.currentPosition ?: 0L }.getOrDefault(0L)
+        onOpen(if (at > 3_000L) at else 0L)
+    }
 
     Box(
         modifier = Modifier
@@ -520,7 +533,7 @@ private fun PreviewBox(
                 } else {
                     when (event.key) {
                         Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                            onOpen()
+                            openAtCurrentPosition()
                             true
                         }
                         Key.DirectionDown -> {
@@ -531,7 +544,7 @@ private fun PreviewBox(
                     }
                 }
             }
-            .clickable(interactionSource = interactionSource, indication = null, onClick = onOpen)
+            .clickable(interactionSource = interactionSource, indication = null) { openAtCurrentPosition() }
             .clip(RoundedCornerShape(12.dp))
             .background(Color.Black)
             .then(
@@ -545,6 +558,7 @@ private fun PreviewBox(
                 url = parsed.url,
                 headers = parsed.headers,
                 modifier = Modifier.fillMaxSize(),
+                onPlayerReady = { previewPlayer = it },
             )
             poster.isNotBlank() -> AsyncImage(
                 model = poster,
@@ -581,6 +595,8 @@ private fun InlinePlayer(
     url: String,
     headers: Map<String, String>,
     modifier: Modifier = Modifier,
+    /** 把内部播放器交给外面：点 OK 进全屏时要读 currentPosition 接着播 */
+    onPlayerReady: (androidx.media3.exoplayer.ExoPlayer) -> Unit = {},
 ) {
     val context = LocalContext.current
     val player = remember {
@@ -602,6 +618,8 @@ private fun InlinePlayer(
                 playWhenReady = true
             }
     }
+
+    LaunchedEffect(player) { onPlayerReady(player) }
 
     var buffering by remember { mutableStateOf(true) }
     // 缩略播放按视频原始比例摆放（不裁切、不拉伸）
