@@ -117,6 +117,8 @@ fun TvBoxApp() {
     var configStatus by remember { mutableStateOf<LoadStatus>(LoadStatus.Idle) }
     // 服务器地址自动检测：serverUrl 是用户手填的（留空=纯自动），界面上不显示连接信息。
     var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
+    // 下载进度（0f..1f，null = 没在下载）和错误/状态文字
+    var updateFraction by remember { mutableStateOf<Float?>(null) }
     var updateProgress by remember { mutableStateOf<String?>(null) }
 
     // 首页状态
@@ -152,6 +154,8 @@ fun TvBoxApp() {
     var searchToken by remember { mutableIntStateOf(0) }
     // 片名 + 拼音首字母索引（后端 /api/cms/names）：搜索建议、MHLS→猫和老鼠 都靠它
     var nameIndex by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    // 详情页是不是从「搜索结果」进去的（决定返回时回结果页还是主页）
+    var detailFromSearch by remember { mutableStateOf(false) }
     // 加固 spider 的搜索在本机走不通（它们连 127.0.0.1:9996/9997/9998 这些本地代理，
     // 一次要卡 15 秒多才 ECONNREFUSED）：失败过的站点 10 分钟内不再参与搜索
     val spiderFailures = remember { mutableMapOf<String, Long>() }
@@ -338,7 +342,9 @@ fun TvBoxApp() {
         }
     }
 
-    fun openDetail(site: TvBoxSite, vodId: String, vodName: String = "") {
+    fun openDetail(site: TvBoxSite, vodId: String, vodName: String = "", fromSearch: Boolean = false) {
+        // 记下来源：从搜索结果进来的，详情页按返回要回结果页，而不是退到主页
+        detailFromSearch = fromSearch
         screen = Screen.Detail(site.key, vodId, vodName)
         detail = null
         detailStatus = LoadStatus.Loading
@@ -610,20 +616,26 @@ fun TvBoxApp() {
     fun installUpdate() {
         val info = updateInfo ?: return
         scope.launch {
-            updateProgress = "开始下载…"
+            updateProgress = null
+            updateFraction = 0f
             val result = runCatching {
                 withContext(Dispatchers.IO) {
-                    val bytes = Http.getBytes(info.apkUrl)
                     val file = File(ApkInstaller.apkCacheDir(context), "app-" + info.versionCode + ".apk")
-                    file.writeBytes(bytes)
+                    Http.download(info.apkUrl, file) { fraction -> updateFraction = fraction }
                     file
                 }
             }
             result.onSuccess { file ->
-                updateProgress = null
+                updateFraction = 1f
                 runCatching { ApkInstaller.install(context, file) }
-                    .onFailure { e -> updateProgress = "拉起安装器失败：" + (e.message ?: "") }
-            }.onFailure { e -> updateProgress = "下载失败：" + (e.message ?: "") }
+                    .onFailure { e ->
+                        updateFraction = null
+                        updateProgress = "拉起安装器失败：" + (e.message ?: "")
+                    }
+            }.onFailure { e ->
+                updateFraction = null
+                updateProgress = "下载失败：" + (e.message ?: "")
+            }
         }
     }
 
@@ -1021,7 +1033,16 @@ fun TvBoxApp() {
                         siteOf(hit.siteKey)?.let { openDetail(it, hit.vodId, hit.vodName) }
                     },
                     onRetry = { if (site != null) openDetail(site, current.vodId, current.vodName) },
-                    onBack = { screen = Screen.Home },
+                    onBack = {
+                        if (detailFromSearch) {
+                            // 从搜索结果进来的：退回收索结果页，别跳回主页
+                            detailFromSearch = false
+                            screen = Screen.Home
+                            showSearch = true
+                        } else {
+                            screen = Screen.Home
+                        }
+                    },
                 )
             }
 
@@ -1153,7 +1174,7 @@ fun TvBoxApp() {
                 },
                 onPick = { item ->
                     showSearch = false
-                    currentSpider?.let { site -> openDetail(site, item.id, item.name) }
+                    currentSpider?.let { site -> openDetail(site, item.id, item.name, fromSearch = true) }
                 },
                 // 退出搜索页：关页面 + 清空关键词和结果（下次进来是干净的）
                 onDismiss = {
@@ -1228,7 +1249,8 @@ fun TvBoxApp() {
         updateInfo?.let { info ->
             UpdateOverlay(
                 info = info,
-                progressText = updateProgress,
+                progress = updateFraction,
+                statusText = updateProgress,
                 onInstall = { installUpdate() },
                 onRetry = { installUpdate() },
                 onLater = { updateInfo = null },

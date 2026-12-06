@@ -147,6 +147,39 @@ object Http {
         return call(url, request) { it.bytes() }
     }
 
+    /**
+     * 流式下载到文件，边下边回报进度（0f..1f）。
+     * 更新弹窗的按钮要当进度条用，所以需要真实进度而不是一句"下载中"。
+     */
+    fun download(
+        url: String,
+        target: java.io.File,
+        headers: Map<String, String>? = null,
+        onProgress: (Float) -> Unit = {},
+    ): java.io.File {
+        val request = baseRequest(url, headers, "GET", null).build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IllegalStateException("下载失败：HTTP " + response.code)
+            val total = response.body.contentLength()
+            val buffer = ByteArray(64 * 1024)
+            var done = 0L
+            target.parentFile?.mkdirs()
+            java.io.FileOutputStream(target).use { out ->
+                response.body.byteStream().use { input ->
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read <= 0) break
+                        out.write(buffer, 0, read)
+                        done += read
+                        if (total > 0) onProgress((done.toFloat() / total).coerceIn(0f, 1f))
+                    }
+                }
+                out.flush()
+            }
+        }
+        return target
+    }
+
     fun post(url: String, body: String?, contentType: String? = null): String {
         val mediaType = (contentType ?: "application/json; charset=utf-8").toMediaType()
         return execute(url, null, "POST", body ?: "", mediaType)

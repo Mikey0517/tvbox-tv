@@ -372,6 +372,13 @@ fun PlayerScreen(
         runCatching { player.seekTo(clamped) }
     }
 
+    // 播放中不让系统进屏保/休眠
+    val screenView = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(screenView) {
+        screenView.keepScreenOn = true
+        onDispose { screenView.keepScreenOn = false }
+    }
+
     /**
      * 兜底：万一 Compose 这边没拿到焦点（遥控器事件被 Surface / 系统吃掉），
      * 直接在宿主 View 上接管方向键，保证全屏里 ←/→ 一定能快退快进。
@@ -511,9 +518,8 @@ fun PlayerScreen(
                 if (event.type != KeyEventType.KeyDown) {
                     false
                 } else {
-                    // 快进/快退不唤出菜单（画面上会有个时间提示就够了），其它键才把菜单叫出来
-                    val seekKey = event.key == Key.DirectionLeft || event.key == Key.DirectionRight
-                    if (!seekKey) {
+                    // 只有遥控器的「菜单键」才唤出菜单：OK 只管暂停/继续，左右只管快进快退
+                    if (event.key == Key.Menu) {
                         osdVisible = true
                         osdTick += 1
                     }
