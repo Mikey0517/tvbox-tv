@@ -19,6 +19,7 @@ import com.example.tvbox.data.FilterGroup
 import com.example.tvbox.data.FavoritesStore
 import com.example.tvbox.data.HistoryStore
 import com.example.tvbox.data.PinyinIndexCache
+import com.example.tvbox.data.PlayPosStore
 import com.example.tvbox.data.LiveChannel
 import com.example.tvbox.data.LivePlaylist
 import com.example.tvbox.data.SettingsStore
@@ -77,6 +78,9 @@ private sealed interface Screen {
         val episodeIndex: Int = -1,
         /** 详情页缩略播放的进度，全屏接着播 */
         val startPositionMs: Long = 0L,
+        /** 进度记忆用的片名（跨源通用）和「第几集」 */
+        val playName: String = "",
+        val playOrdinal: Int = -1,
     ) : Screen
     data class Live(val sourceIndex: Int) : Screen
 }
@@ -88,6 +92,8 @@ fun TvBoxApp() {
     val watchStore = remember { WatchHistoryStore(context.applicationContext) }
     val historyStore = remember { HistoryStore(context.applicationContext) }
     val favoritesStore = remember { FavoritesStore(context.applicationContext) }
+    // 播放进度记忆：按「片名 + 第几集」存，换源也能接着播
+    val playPosStore = remember { PlayPosStore(context.applicationContext) }
     val scope = rememberCoroutineScope()
 
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
@@ -351,6 +357,16 @@ fun TvBoxApp() {
     }
 
     fun play(site: TvBoxSite, flag: VodFlag, episode: VodEpisode, title: String, startPositionMs: Long = 0L) {
+        // 「第几集」按在这条线路里的序号算：不同源的集名不一样，序号能对上
+        val playName = (detail?.name ?: title).trim()
+        val playOrdinal = flag.episodes.indexOfFirst { it.url == episode.url && it.name == episode.name }
+            .let { if (it >= 0) it else 0 }
+        // 详情页缩略播放已经播到一半就用它，否则用记下的进度
+        val resumeMs = if (startPositionMs > 5_000L) {
+            startPositionMs
+        } else {
+            playPosStore.read(playName, playOrdinal)
+        }
         scope.launch {
             runCatching { playUrlFor(site, flag, episode) }.onSuccess { url ->
                 runCatching {
@@ -377,7 +393,9 @@ fun TvBoxApp() {
                     flagName = flag.name,
                     episodes = flag.episodes,
                     episodeIndex = flag.episodes.indexOfFirst { it.url == episode.url && it.name == episode.name },
-                    startPositionMs = startPositionMs,
+                    startPositionMs = resumeMs,
+                    playName = playName,
+                    playOrdinal = playOrdinal,
                 )
             }.onFailure { e ->
                 screen = Screen.Detail(site.key, detail?.id.orEmpty(), detail?.name.orEmpty())
@@ -983,6 +1001,11 @@ fun TvBoxApp() {
                     onPlay = { flag, episode, fromPreviewMs ->
                         if (site != null) play(site, flag, episode, vodTitle, fromPreviewMs)
                     },
+                    // 详情页预览也接着上次的进度播（片名归一化，换源通用）
+                    resumeMsOf = { ordinal ->
+                        val name = (detail?.name ?: vodTitle).trim()
+                        if (name.isBlank()) 0L else playPosStore.read(name, ordinal)
+                    },
                     onSwitchSite = { hit ->
                         siteOf(hit.siteKey)?.let { openDetail(it, hit.vodId, hit.vodName) }
                     },
@@ -1021,6 +1044,11 @@ fun TvBoxApp() {
                 baseTitle = detail?.name.orEmpty(),
                 // 详情页缩略播放的进度：进来接着播
                 startPositionMs = current.startPositionMs,
+                onSavePosition = { at ->
+                    if (current.playName.isNotBlank()) {
+                        playPosStore.save(current.playName, current.playOrdinal, at)
+                    }
+                },
                 resolvePlay = { episode ->
                     val target = siteOf(current.siteKey) ?: currentSpider
                         ?: throw IllegalStateException("站点已失效，返回详情页重进")

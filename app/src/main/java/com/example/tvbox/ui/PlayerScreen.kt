@@ -137,6 +137,8 @@ fun PlayerScreen(
     resolvePlay: (suspend (VodEpisode) -> PlaybackSource)? = null,
     /** 从详情页缩略播放进来时带上播放进度：全屏接着播，不是从头开始。 */
     startPositionMs: Long = 0L,
+    /** 播放位置上报：上层按「片名 + 第几集」存起来，下次接着播 */
+    onSavePosition: (Long) -> Unit = {},
 ) {
     BackHandler { onBack() }
 
@@ -288,6 +290,29 @@ fun PlayerScreen(
             }
             delay(if (osdVisible) 500 else 1000)
         }
+    }
+
+    /** 上报进度：看完了（离结尾不到 30 秒）就上报 0，让记录清空、下次从头播。 */
+    fun reportPosition() {
+        val at = runCatching { player.currentPosition }.getOrDefault(0L)
+        val total = runCatching { player.duration }.getOrDefault(0L)
+        when {
+            at > 10_000L && total > 0 && at >= total - 30_000L -> onSavePosition(0L)
+            at > 10_000L -> onSavePosition(at)
+        }
+    }
+
+    // 每 5 秒记一次进度
+    LaunchedEffect(player) {
+        while (true) {
+            delay(5_000)
+            reportPosition()
+        }
+    }
+
+    // 退出播放页时补记一次
+    DisposableEffect(player) {
+        onDispose { reportPosition() }
     }
 
     // 按左右键 seek 之后，时间标签短暂停在目标位置，0.8 秒后回到实时进度（拖拽不受影响）

@@ -112,6 +112,8 @@ fun DetailScreen(
     resolvePlay: suspend (VodFlag, VodEpisode) -> String,
     /** 三个参数：线路、集、以及缩略播放已经到了的位置（0 = 从头播） */
     onPlay: (VodFlag, VodEpisode, Long) -> Unit,
+    /** 这一集上次看到哪儿（毫秒）：预览直接从这儿开始 */
+    resumeMsOf: (Int) -> Long = { 0L },
     onSwitchSite: (SiteHit) -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
@@ -217,6 +219,8 @@ fun DetailScreen(
                                     scope.launch { requestFocusWhenReady(lineRequester(lineIndex.coerceAtLeast(0))) }
                                 }
                             },
+                            // 上次看到哪儿就从哪儿接着播（跨源共用同一份进度）
+                            startMs = remember(episodeIndex, lineIndex, detail?.id) { resumeMsOf(episodeIndex) },
                             // 叠一行当前选中的线路 · 集名：切完能一眼看出换了源
                             caption = listOf(line?.name.orEmpty(), episode?.name.orEmpty())
                                 .filter { it.isNotBlank() }
@@ -518,6 +522,8 @@ private fun PreviewBox(
     onMoveDown: () -> Unit,
     /** 预览左下角的「线路 · 集名」，用来确认切换生效 */
     caption: String = "",
+    /** 续播位置：预览也接着上次的进度播 */
+    startMs: Long = 0L,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
@@ -565,6 +571,7 @@ private fun PreviewBox(
                 headers = parsed.headers,
                 modifier = Modifier.fillMaxSize(),
                 onPlayerReady = { previewPlayer = it },
+                startMs = startMs,
             )
             poster.isNotBlank() -> AsyncImage(
                 model = poster,
@@ -622,6 +629,8 @@ private fun InlinePlayer(
     modifier: Modifier = Modifier,
     /** 把内部播放器交给外面：点 OK 进全屏时要读 currentPosition 接着播 */
     onPlayerReady: (androidx.media3.exoplayer.ExoPlayer) -> Unit = {},
+    /** 起播位置：续播用 */
+    startMs: Long = 0L,
 ) {
     val context = LocalContext.current
     // headers 变了（换线路/换源）要重建，否则新地址还带着旧站点的 UA/Referer
@@ -675,10 +684,11 @@ private fun InlinePlayer(
         }
     }
 
-    LaunchedEffect(url) {
+    LaunchedEffect(url, startMs) {
         buffering = true
         runCatching {
             player.setMediaItem(MediaItem.fromUri(url))
+            if (startMs > 5_000L) player.seekTo(startMs)
             player.prepare()
         }
     }
